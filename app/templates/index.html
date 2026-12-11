@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="hero">
+    <p class="hero-kicker">BookIntel</p>
+    <h1>Read Less. Understand More.</h1>
+    <p>Turn long books into crisp, high-value summaries. Upload once, get the core ideas, and move faster with clarity.</p>
+    <div class="hero-buttons">
+        <a href="{{ url_for('books.upload') }}" class="btn">Get Started</a>
+        <a href="{{ url_for('books.dashboard') }}" class="btn btn-secondary">Go to Dashboard</a>
+    </div>
+    <div class="hero-points" aria-label="Highlights">
+        <span>Fast uploads</span>
+        <span>Smart summaries</span>
+        <span>Clean dashboard</span>
+    </div>
+</div>
+{% endblock %}

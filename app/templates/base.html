@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% endblock %} - BookIntel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+    <div class="nav-wrapper">
+        <header>
+            <a href="{{ url_for('main.index') }}" class="logo">BookIntel.</a>
+            <nav>
+                {% if current_user.is_authenticated %}
+                <a href="{{ url_for('books.dashboard') }}">Dashboard</a>
+                <a href="{{ url_for('books.my_books') }}">My Books</a>
+                <a href="{{ url_for('datasets.index') }}">Fine-Tuning Datasets</a>
+                <a href="{{ url_for('datasets.create') }}" class="badge-nav">Create Dataset</a>
+                <a href="{{ url_for('books.upload') }}">Upload Single Book</a>
+                {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin.dashboard') }}">Admin</a>
+                {% endif %}
+                <a href="{{ url_for('auth.logout') }}">Logout</a>
+                {% else %}
+                <a href="{{ url_for('auth.login') }}">User Login</a>
+                <a href="{{ url_for('auth.login', mode='admin') }}">Admin Login</a>
+                <a href="{{ url_for('auth.register') }}">Sign Up</a>
+                {% endif %}
+            </nav>
+        </header>
+    </div>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <ul class="flash-messages">
+            {% for category, message in messages %}
+            <li class="flash-message {{ category }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-analytics.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyB4SnVtJWw9XsI8FlBDm7SH8RAkocNHdb4",
+            authDomain: "rag-view.firebaseapp.com",
+            projectId: "rag-view",
+            storageBucket: "rag-view.firebasestorage.app",
+            messagingSenderId: "461773665350",
+            appId: "1:461773665350:web:0e7381cd621320d5bcc647",
+            measurementId: "G-0PF6FG5BS1"
+        };
+
+        const firebaseApp = initializeApp(firebaseConfig);
+        getAnalytics(firebaseApp);
+        const auth = getAuth(firebaseApp);
+        const provider = new GoogleAuthProvider();
+
+        async function handleFirebaseGoogleLogin() {
+            try {
+                const result = await signInWithPopup(auth, provider);
+                const idToken = await result.user.getIdToken();
+
+                const response = await fetch("{{ url_for('auth.firebase_login') }}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idToken })
+                });
+
+                const payload = await response.json();
+                if (!response.ok || !payload.ok) {
+                    throw new Error(payload.error || 'Firebase login failed');
+                }
+
+                window.location.href = payload.redirect || "{{ url_for('books.dashboard') }}";
+            } catch (err) {
+                alert(err.message || 'Google sign-in failed. Please try again.');
+            }
+        }
+
+        document.querySelectorAll('.firebase-google-btn').forEach((btn) => {
+            btn.addEventListener('click', handleFirebaseGoogleLogin);
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,1554 @@
+{% extends "base.html" %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block content %}
+<div class="card" style="margin-top: 2rem;">
+    <div class="book-header">
+        <div>
+            <h1>{{ book.title }}</h1>
+            <h3 class="book-meta" style="font-size: 1.25rem;">by {{ book.author }}</h3>
+            <p class="book-meta">
+                Uploaded on {{ book.upload_date.strftime('%Y-%m-%d %H:%M') }}
+            </p>
+        </div>
+        <div style="display: flex; gap: 1rem;">
+            <a href="{{ url_for('books.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+            <a href="{{ url_for('books.download_summary', book_id=book.id, format='txt') }}" class="btn">Download TXT</a>
+            <a href="{{ url_for('books.download_summary', book_id=book.id, format='pdf') }}" class="btn btn-secondary">PDF</a>
+            <a href="{{ url_for('books.download_summary', book_id=book.id, format='docx') }}" class="btn btn-secondary">DOCX</a>
+            <form action="{{ url_for('books.delete_book', book_id=book.id) }}" method="POST"
+                onsubmit="return confirm('Are you sure you want to delete this book? This action cannot be undone.');">
+                <button type="submit" class="btn btn-danger">Delete Book</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOP-LEVEL MODE SWITCHER: RAG / STUDY vs FINE-TUNING -->
+    <div class="mode-navigation-bar">
+        <button type="button" class="mode-nav-btn active" id="btn-mode-rag" onclick="switchMainMode('rag')">
+            <span class="mode-nav-icon">📖</span>
+            <div style="text-align: left;">
+                <div style="font-weight: 700; line-height: 1.2;">RAG / Study</div>
+                <div style="font-size: 0.75rem; opacity: 0.75; font-weight: normal;">Summary, Mindmap, Quiz, NLP</div>
+            </div>
+        </button>
+        <button type="button" class="mode-nav-btn" id="btn-mode-finetuning" onclick="switchMainMode('finetuning')">
+            <span class="mode-nav-icon">⚙️</span>
+            <div style="text-align: left;">
+                <div style="font-weight: 700; line-height: 1.2;">Fine-Tuning</div>
+                <div style="font-size: 0.75rem; opacity: 0.75; font-weight: normal;">PaddleOCR, PP-Structure, Datasets & Splits</div>
+            </div>
+        </button>
+    </div>
+
+    <!-- MAIN MODE PANEL: RAG / STUDY -->
+    <div id="mode-panel-rag" class="main-mode-panel active">
+    <div class="summary-section">
+        <h3>File Information</h3>
+        <p class="text-muted"><strong>Filename:</strong> {{ book.file_path }}</p>
+
+        {% if book.processing_status != 'completed' %}
+        <div class="processing-status" data-book-id="{{ book.id }}">
+            <strong>Processing Status:</strong>
+            <span class="status-text">{{ book.processing_status|default('queued')|title }}</span>
+            <div class="progress-wrap">
+                <div class="progress-bar" style="width: {{ book.processing_progress or 0 }}%;"></div>
+            </div>
+            <small class="book-meta">Progress: <span class="status-progress">{{ book.processing_progress or 0 }}</span>%</small>
+        </div>
+        {% endif %}
+
+        <div class="book-tabs">
+            <button class="tab-link active" data-tab="summary">AI Summary</button>
+            <button class="tab-link" data-tab="mindmap">Mindmap</button>
+            <button class="tab-link" data-tab="quiz">Quiz</button>
+            <button class="tab-link" data-tab="raw">Raw Content</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-summary">
+            <h3 style="margin-top: 1rem;">AI Summaries</h3>
+            {% if summary_map %}
+            <div class="summary-control-row">
+                <div class="summary-selector-group summary-format-group">
+                    <span class="summary-selector-label">Format</span>
+                    <div class="summary-selector-pill">
+                        <button type="button" class="summary-selector-option active" data-format="paragraph">Paragraph</button>
+                        <button type="button" class="summary-selector-option" data-format="bullets">Bullet</button>
+                        <button type="button" class="summary-selector-option" data-format="mindmap">Mind Map</button>
+                    </div>
+                </div>
+                <div class="summary-selector-group summary-length-group">
+                    <span class="summary-selector-label">Length</span>
+                    <div class="summary-selector-pill">
+                        <button type="button" class="summary-selector-option" data-length="short">Short</button>
+                        <button type="button" class="summary-selector-option active" data-length="medium">Medium</button>
+                        <button type="button" class="summary-selector-option" data-length="detailed">Detailed</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="summary-action-row">
+                <form method="POST" action="{{ url_for('books.regenerate_book', book_id=book.id) }}">
+                    <button type="submit" class="btn">Regenerate</button>
+                </form>
+                <a href="{{ url_for('books.my_books') }}" class="btn btn-secondary">History</a>
+                <button type="button" class="btn btn-secondary" id="copy-summary-btn">Copy</button>
+                <a href="{{ url_for('books.download_summary', book_id=book.id, format='pdf') }}" class="btn btn-secondary">Download PDF</a>
+            </div>
+
+            <div class="summary-display-stack">
+                {% if summary_map.get('short') %}
+                <div class="summary-box summary-visible-panel summary-paragraph-panel" data-summary-panel="short" style="display:none;">
+                    <h4>Short Summary</h4>
+                    <p>{{ summary_map['short'].summary_text }}</p>
+                </div>
+                {% endif %}
+
+                {% if summary_map.get('medium') %}
+                <div class="summary-box summary-visible-panel summary-paragraph-panel" data-summary-panel="medium">
+                    <h4>Medium Summary</h4>
+                    <p>{{ summary_map['medium'].summary_text }}</p>
+                </div>
+                {% elif summary_map.get('detailed') %}
+                <div class="summary-box summary-visible-panel summary-paragraph-panel" data-summary-panel="medium">
+                    <h4>Medium Summary</h4>
+                    <p>{{ summary_map['detailed'].summary_text }}</p>
+                </div>
+                {% endif %}
+
+                {% if summary_map.get('detailed') %}
+                <div class="summary-box summary-visible-panel summary-paragraph-panel" data-summary-panel="detailed" style="display:none;">
+                    <h4>Detailed Summary</h4>
+                    <p>{{ summary_map['detailed'].summary_text }}</p>
+                </div>
+                {% endif %}
+
+                {% if summary_map.get('bullets') %}
+                <div class="summary-box summary-visible-panel" data-summary-panel="bullets" style="display:none;">
+                    <h4>Bullet Points</h4>
+                    {% if mindmap_nodes %}
+                    <div class="bullet-heading-line">
+                        {% for node in mindmap_nodes[:6] %}
+                        <span class="bullet-heading-chip">{{ node.name }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    {% set raw_bullets = summary_map['bullets'].summary_text or '' %}
+                    {% set normalized_bullets = raw_bullets.replace('≡', '\n') %}
+                    <ul class="bullet-summary bullet-list">
+                        {% for line in normalized_bullets.split('\n') %}
+                            {% set clean = line.strip(' -•\t') %}
+                            {% if clean %}
+                            <li>{{ clean }}</li>
+                            {% endif %}
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <div class="summary-box summary-visible-panel" data-summary-panel="mindmap" style="display:none;">
+                    {% if mindmap_nodes %}
+                    <h4>Mind Map</h4>
+                    <div class="mindmap-graph" data-mindmap-target="summary"></div>
+                    {% else %}
+                    <p>Mindmap concepts are not available for this document.</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="book-meta" style="margin-top: 1rem; margin-bottom: 0;">
+                Generated using Heuristic AI Pipeline
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding: 2rem 0;">
+                <p style="font-style: italic;">No summary generated yet.</p>
+                <button class="btn" style="margin-top: 1rem;" disabled>Generate Summary (Coming Soon)</button>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-panel" id="tab-mindmap">
+            {% if mindmap_nodes %}
+            <div class="summary-box mindmap-panel">
+                <h4>Concept Mindmap</h4>
+                <div class="mindmap-graph" data-mindmap-target="tab"></div>
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding: 2rem 0;">
+                <p style="font-style: italic;">Mindmap concepts are not available for this document.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-panel" id="tab-quiz">
+            {% if quiz_questions %}
+            <div class="quiz-container" id="quiz-root">
+                {% for q in quiz_questions %}
+                <div class="quiz-question" data-correct-index="{{ q.correct_index }}">
+                    <div class="quiz-q-text">Question {{ loop.index }}: {{ q.prompt }}</div>
+                    <div class="quiz-options">
+                        {% for opt in q.options %}
+                        <button type="button" class="quiz-option" data-option-index="{{ loop.index0 }}">{{ opt }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+                <div class="quiz-footer">
+                    <button type="button" class="btn btn-secondary" id="quiz-finish-btn">Finish</button>
+                </div>
+            </div>
+            <div class="quiz-result card" id="quiz-result" style="display:none;">
+                <div class="quiz-result-badge">👍</div>
+                <div class="quiz-result-score" id="quiz-result-score"></div>
+                <div class="quiz-result-message" id="quiz-result-message"></div>
+                <div class="quiz-result-actions">
+                    <button type="button" class="btn btn-secondary" id="quiz-try-again">Try Again</button>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding: 2rem 0;">
+                <p style="font-style: italic;">Quiz is not available for this document yet.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-panel" id="tab-raw">
+            {% if book.extracted_text %}
+            <div class="summary-box" style="max-height: 480px; overflow:auto;">
+                <pre class="raw-text">{{ book.extracted_text }}</pre>
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding: 2rem 0;">
+                <p style="font-style: italic;">Raw extracted text is not stored for this document.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    </div><!-- End mode-panel-rag -->
+
+    <!-- MAIN MODE PANEL: FINE-TUNING -->
+    <div id="mode-panel-finetuning" class="main-mode-panel" style="display: none; padding-top: 1rem;">
+        <div class="ft-workspace">
+            <!-- 1. Document Intelligence & Pipeline Control Panel -->
+            <div class="ft-card ft-control-panel">
+                <div class="ft-doc-meta">
+                    <div class="ft-doc-title">Document Intelligence & Fine-Tuning Workspace</div>
+                    <div class="ft-doc-badges">
+                        <span class="ft-badge ft-badge-info">
+                            <span>📄 Source:</span> <span id="ft-doc-filename">{{ book.file_path|default('Document') }}</span>
+                        </span>
+                        <span class="ft-badge ft-badge-neutral">
+                            <span>🔑 SHA-256:</span> <span id="ft-doc-hash" style="font-family: var(--font-mono); font-size: 0.72rem;">Computing...</span>
+                        </span>
+                        <span class="ft-badge ft-badge-neutral" id="ft-overall-badge">
+                            <span>Status:</span> <span id="ft-status-text">Checking...</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="ft-actions-form">
+                    <div class="ft-select-group">
+                        <label class="ft-select-label" for="ft-select-policy">OCR Policy</label>
+                        <select id="ft-select-policy" class="ft-select">
+                            <option value="AUTO" selected>Auto (Scanned/Low Text)</option>
+                            <option value="FORCE">Force OCR (PaddleOCR)</option>
+                            <option value="SKIP">Skip OCR (Digital Only)</option>
+                        </select>
+                    </div>
+                    <div class="ft-select-group">
+                        <label class="ft-select-label" for="ft-select-device">Device</label>
+                        <select id="ft-select-device" class="ft-select">
+                            <option value="cpu" selected>CPU</option>
+                            <option value="gpu">GPU (if available)</option>
+                        </select>
+                    </div>
+                    <div class="ft-select-group">
+                        <label class="ft-select-label" for="ft-select-quality">Generation</label>
+                        <select id="ft-select-quality" class="ft-select">
+                            <option value="standard" selected>Standard (Diverse QA)</option>
+                            <option value="high">High Quality (Strict Numeric)</option>
+                        </select>
+                    </div>
+                    <div style="align-self: flex-end;">
+                        <button type="button" class="btn" id="btn-start-ft" onclick="triggerFineTuning()" style="padding: 0.65rem 1.4rem; font-weight: 700;">
+                            ⚡ Generate Fine-Tuning Dataset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Pipeline Progress Stepper -->
+            <div class="ft-card ft-stepper-container" id="ft-stepper-box">
+                <div class="ft-stepper-header">
+                    <div>
+                        <strong style="color: var(--text-primary); font-size: 0.95rem;">Pipeline Execution: </strong>
+                        <span id="ft-current-stage" style="color: var(--accent-primary); font-weight: 600;">Idle</span>
+                    </div>
+                    <div style="font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-secondary);">
+                        Progress: <span id="ft-progress-pct" style="font-weight: 700; color: #38bdf8;">0%</span>
+                    </div>
+                </div>
+                <div class="progress-wrap" style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 9999px; overflow: hidden;">
+                    <div id="ft-progress-bar" class="progress-bar" style="width: 0%; height: 100%; transition: width 0.4s ease; background: var(--accent-gradient);"></div>
+                </div>
+                <div class="ft-stepper-grid">
+                    <div class="ft-step-item" id="step-1">
+                        <span class="ft-step-index">Step 1</span>
+                        <span class="ft-step-name">PDF Analysis</span>
+                        <span class="ft-step-status" id="step-status-1">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-2">
+                        <span class="ft-step-index">Step 2</span>
+                        <span class="ft-step-name">PaddleOCR</span>
+                        <span class="ft-step-status" id="step-status-2">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-3">
+                        <span class="ft-step-index">Step 3</span>
+                        <span class="ft-step-name">PP-StructureV3</span>
+                        <span class="ft-step-status" id="step-status-3">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-4">
+                        <span class="ft-step-index">Step 4</span>
+                        <span class="ft-step-name">Normalization</span>
+                        <span class="ft-step-status" id="step-status-4">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-5">
+                        <span class="ft-step-index">Step 5</span>
+                        <span class="ft-step-name">Dataset Generation</span>
+                        <span class="ft-step-status" id="step-status-5">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-6">
+                        <span class="ft-step-index">Step 6</span>
+                        <span class="ft-step-name">Validation</span>
+                        <span class="ft-step-status" id="step-status-6">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-7">
+                        <span class="ft-step-index">Step 7</span>
+                        <span class="ft-step-name">Deduplication</span>
+                        <span class="ft-step-status" id="step-status-7">Queued</span>
+                    </div>
+                    <div class="ft-step-item" id="step-8">
+                        <span class="ft-step-index">Step 8</span>
+                        <span class="ft-step-name">Train/Val/Test Split</span>
+                        <span class="ft-step-status" id="step-status-8">Queued</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Empty State Banner (Displayed if not generated yet) -->
+            <div class="ft-card ft-empty-container" id="ft-empty-state" style="display: none;">
+                <div class="ft-empty-icon">🧠</div>
+                <div class="ft-empty-title">Fine-Tuning Dataset Not Generated</div>
+                <div class="ft-empty-desc">
+                    Run PaddleOCR + PP-StructureV3 to convert this document into structured canonical text, extracted tables, and zero-hallucination JSONL training splits for Unsloth / QLoRA fine-tuning.
+                </div>
+                <button type="button" class="btn" onclick="triggerFineTuning()" style="padding: 0.75rem 2rem; font-size: 1rem; font-weight: 700;">
+                    🚀 Generate Fine-Tuning Dataset
+                </button>
+            </div>
+
+            <!-- 4. Dataset Statistics Grid -->
+            <div id="ft-stats-section" style="display: none;">
+                <!-- Extraction Health Summary Banner -->
+                <div id="ft-health-banner" class="ft-card" style="display: none; padding: 0.9rem 1.25rem; margin-bottom: 1rem; border-left: 4px solid var(--accent-primary); background: rgba(56, 189, 248, 0.04);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <strong style="color: var(--text-primary); font-size: 0.95rem;">Extraction Health:</strong>
+                                <span id="ft-health-status-badge" class="ft-badge ft-badge-completed">SUCCESS</span>
+                            </div>
+                            <div id="ft-health-reason" style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 0.3rem;"></div>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.78rem;">
+                            <span class="ft-badge ft-badge-neutral" id="ft-health-native">Native Text: YES</span>
+                            <span class="ft-badge ft-badge-neutral" id="ft-health-ocr">OCR: NO</span>
+                            <span class="ft-badge ft-badge-neutral" id="ft-health-fallback">Fallback: NO</span>
+                            <span class="ft-badge ft-badge-info" id="ft-health-canon">Canonical Records: 0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 style="margin-bottom: 0.85rem; font-size: 1.15rem; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem;">
+                    <span>📊</span> Dataset Statistics (Live Backend Metrics)
+                </h3>
+                <div class="ft-stats-grid">
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-pages">0</span>
+                        <span class="ft-stat-label">Total Pages</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-tables">0</span>
+                        <span class="ft-stat-label">Tables Detected</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-records">0</span>
+                        <span class="ft-stat-label">Canonical Records</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-elements">0</span>
+                        <span class="ft-stat-label">Text Elements</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-train">0</span>
+                        <span class="ft-stat-label">Training Examples</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-val">0</span>
+                        <span class="ft-stat-label">Validation Examples</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-test">0</span>
+                        <span class="ft-stat-label">Test Examples</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-rejected">0</span>
+                        <span class="ft-stat-label">Rejected Examples</span>
+                    </div>
+                    <div class="ft-stat-card">
+                        <span class="ft-stat-num" id="ft-stat-duplicates">0</span>
+                        <span class="ft-stat-label">Duplicate Examples</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Artifact Explorer Sub-Tabs & Workspace Panels -->
+            <div id="ft-artifacts-section" class="ft-card" style="display: none; padding: 1.25rem;">
+                <div class="ft-subtabs-nav">
+                    <button type="button" class="ft-subtab-btn active" data-ft-tab="document" onclick="switchFtSubtab('document')">📄 Canonical Document</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="tables" onclick="switchFtSubtab('tables')">📊 Extracted Tables</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="train" onclick="switchFtSubtab('train')">🎯 Training Data (train.jsonl)</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="val" onclick="switchFtSubtab('val')">🧪 Validation Data (validation.jsonl)</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="test" onclick="switchFtSubtab('test')">🔬 Test Data (test.jsonl)</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="rejected" onclick="switchFtSubtab('rejected')">🚫 Rejected Data (rejected.jsonl)</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="review" onclick="switchFtSubtab('review')">👤 Human Review</button>
+                    <button type="button" class="ft-subtab-btn" data-ft-tab="downloads" onclick="switchFtSubtab('downloads')">💾 Artifact Downloads</button>
+                </div>
+
+                <!-- Sub-Panel: Canonical Document -->
+                <div class="ft-subtab-panel active" id="ft-subpanel-document" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="margin: 0;">Canonical Document Markdown (canonical_document.md)</h4>
+                        <button type="button" class="btn btn-secondary" onclick="copyDocumentMarkdown()" id="btn-copy-doc-md" style="font-size: 0.8rem; padding: 0.4rem 0.85rem;">📋 Copy Document</button>
+                    </div>
+                    <div class="summary-box" style="max-height: 520px; overflow-y: auto; background: rgba(7, 18, 40, 0.7); border: 1px solid rgba(255,255,255,0.08); padding: 1.25rem;">
+                        <pre id="ft-doc-markdown-content" style="white-space: pre-wrap; font-family: var(--font-mono); font-size: 0.88rem; line-height: 1.6; color: var(--text-primary);">Loading canonical document...</pre>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Extracted Tables -->
+                <div class="ft-subtab-panel" id="ft-subpanel-tables" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+                        <h4 style="margin: 0;">Extracted Structured Tables (<span id="ft-tables-count">0</span> detected)</h4>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="text" id="ft-tables-search" placeholder="Search tables..." oninput="filterTables()" style="padding: 0.4rem 0.8rem; background: rgba(7, 18, 40, 0.8); border: 1px solid rgba(255,255,255,0.15); border-radius: var(--radius-sm); color: #fff; font-size: 0.85rem;">
+                        </div>
+                    </div>
+                    <div id="ft-tables-container" style="display: flex; flex-direction: column; gap: 1.5rem;">
+                        <div class="text-muted">Loading tables...</div>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Training Data (train.jsonl) -->
+                <div class="ft-subtab-panel" id="ft-subpanel-train" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="margin: 0;">Training Examples (train.jsonl)</h4>
+                        <span id="ft-train-count-badge" class="ft-badge ft-badge-info">0 records</span>
+                    </div>
+                    <div class="ft-table-wrapper">
+                        <table class="ft-data-table" id="ft-table-train">
+                            <thead>
+                                <tr>
+                                    <th style="width: 12%;">ID</th>
+                                    <th style="width: 14%;">Category</th>
+                                    <th style="width: 32%;">User Question</th>
+                                    <th style="width: 32%;">Assistant Answer</th>
+                                    <th style="width: 10%;">Page(s)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ft-tbody-train">
+                                <tr><td colspan="5" style="text-align: center;">Loading training examples...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ft-pagination" id="ft-pagination-train">
+                        <button type="button" class="btn btn-secondary" id="btn-train-prev" onclick="navigateExamples('train', -1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Previous</button>
+                        <span id="ft-train-page-label" style="font-size: 0.85rem; color: var(--text-secondary);">Page 1</span>
+                        <button type="button" class="btn btn-secondary" id="btn-train-next" onclick="navigateExamples('train', 1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Next</button>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Validation Data (validation.jsonl) -->
+                <div class="ft-subtab-panel" id="ft-subpanel-val" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="margin: 0;">Validation Examples (validation.jsonl)</h4>
+                        <span id="ft-val-count-badge" class="ft-badge ft-badge-info">0 records</span>
+                    </div>
+                    <div class="ft-table-wrapper">
+                        <table class="ft-data-table" id="ft-table-val">
+                            <thead>
+                                <tr>
+                                    <th style="width: 12%;">ID</th>
+                                    <th style="width: 14%;">Category</th>
+                                    <th style="width: 32%;">User Question</th>
+                                    <th style="width: 32%;">Assistant Answer</th>
+                                    <th style="width: 10%;">Page(s)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ft-tbody-val">
+                                <tr><td colspan="5" style="text-align: center;">Loading validation examples...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ft-pagination" id="ft-pagination-val">
+                        <button type="button" class="btn btn-secondary" id="btn-val-prev" onclick="navigateExamples('validation', -1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Previous</button>
+                        <span id="ft-val-page-label" style="font-size: 0.85rem; color: var(--text-secondary);">Page 1</span>
+                        <button type="button" class="btn btn-secondary" id="btn-val-next" onclick="navigateExamples('validation', 1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Next</button>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Test Data (test.jsonl) -->
+                <div class="ft-subtab-panel" id="ft-subpanel-test" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="margin: 0;">Test Examples (test.jsonl)</h4>
+                        <span id="ft-test-count-badge" class="ft-badge ft-badge-info">0 records</span>
+                    </div>
+                    <div class="ft-table-wrapper">
+                        <table class="ft-data-table" id="ft-table-test">
+                            <thead>
+                                <tr>
+                                    <th style="width: 12%;">ID</th>
+                                    <th style="width: 14%;">Category</th>
+                                    <th style="width: 32%;">User Question</th>
+                                    <th style="width: 32%;">Assistant Answer</th>
+                                    <th style="width: 10%;">Page(s)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ft-tbody-test">
+                                <tr><td colspan="5" style="text-align: center;">Loading test examples...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ft-pagination" id="ft-pagination-test">
+                        <button type="button" class="btn btn-secondary" id="btn-test-prev" onclick="navigateExamples('test', -1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Previous</button>
+                        <span id="ft-test-page-label" style="font-size: 0.85rem; color: var(--text-secondary);">Page 1</span>
+                        <button type="button" class="btn btn-secondary" id="btn-test-next" onclick="navigateExamples('test', 1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Next</button>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Rejected Data (rejected.jsonl) -->
+                <div class="ft-subtab-panel" id="ft-subpanel-rejected" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="margin: 0;">Rejected Examples (rejected.jsonl)</h4>
+                        <span id="ft-rejected-count-badge" class="ft-badge ft-badge-failed">0 rejected</span>
+                    </div>
+                    <div class="ft-table-wrapper">
+                        <table class="ft-data-table" id="ft-table-rejected">
+                            <thead>
+                                <tr>
+                                    <th style="width: 25%;">Question</th>
+                                    <th style="width: 25%;">Proposed Answer</th>
+                                    <th style="width: 8%;">Page</th>
+                                    <th style="width: 42%;">Rejection Reason / Rule</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ft-tbody-rejected">
+                                <tr><td colspan="4" style="text-align: center;">Loading rejected examples...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ft-pagination" id="ft-pagination-rejected">
+                        <button type="button" class="btn btn-secondary" id="btn-rejected-prev" onclick="navigateRejected(-1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Previous</button>
+                        <span id="ft-rejected-page-label" style="font-size: 0.85rem; color: var(--text-secondary);">Page 1</span>
+                        <button type="button" class="btn btn-secondary" id="btn-rejected-next" onclick="navigateRejected(1)" style="font-size: 0.82rem; padding: 0.35rem 0.85rem;">Next</button>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Human Review -->
+                <div class="ft-subtab-panel" id="ft-subpanel-review" style="margin-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <div>
+                            <h4 style="margin: 0;">Human Quality Review Queue (review.jsonl / review.csv)</h4>
+                            <p class="text-muted" style="margin: 0.25rem 0 0 0; font-size: 0.82rem;">Decisions are persisted directly to the backend review files.</p>
+                        </div>
+                        <span id="ft-review-count-badge" class="ft-badge ft-badge-info">0 pending</span>
+                    </div>
+                    <div class="ft-table-wrapper">
+                        <table class="ft-data-table" id="ft-table-review">
+                            <thead>
+                                <tr>
+                                    <th style="width: 10%;">ID</th>
+                                    <th style="width: 28%;">Question</th>
+                                    <th style="width: 28%;">Answer</th>
+                                    <th style="width: 8%;">Page</th>
+                                    <th style="width: 10%;">Status</th>
+                                    <th style="width: 16%;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ft-tbody-review">
+                                <tr><td colspan="6" style="text-align: center;">Loading review queue...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Sub-Panel: Artifact Downloads -->
+                <div class="ft-subtab-panel" id="ft-subpanel-downloads" style="margin-top: 1.5rem;">
+                    <h4 style="margin-bottom: 1.25rem;">Download Generated Backend Artifacts</h4>
+                    <div class="ft-downloads-grid">
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">🎯</span>
+                                <div>
+                                    <div class="ft-download-name">train.jsonl</div>
+                                    <div class="ft-download-desc">Training split formatted for Unsloth/QLoRA fine-tuning.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='train.jsonl') }}" class="btn" style="font-size: 0.85rem; text-align: center;">📥 Download train.jsonl</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">🧪</span>
+                                <div>
+                                    <div class="ft-download-name">validation.jsonl</div>
+                                    <div class="ft-download-desc">Validation split with zero data leakage guarantees.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='validation.jsonl') }}" class="btn" style="font-size: 0.85rem; text-align: center;">📥 Download validation.jsonl</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">🔬</span>
+                                <div>
+                                    <div class="ft-download-name">test.jsonl</div>
+                                    <div class="ft-download-desc">Held-out test set for evaluating fine-tuned checkpoints.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='test.jsonl') }}" class="btn" style="font-size: 0.85rem; text-align: center;">📥 Download test.jsonl</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">🚫</span>
+                                <div>
+                                    <div class="ft-download-name">rejected.jsonl</div>
+                                    <div class="ft-download-desc">Examples failing numeric, grounding, or formatting rules.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='rejected.jsonl') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download rejected.jsonl</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">📋</span>
+                                <div>
+                                    <div class="ft-download-name">dataset_manifest.json</div>
+                                    <div class="ft-download-desc">Complete metadata manifest, hash, split counts & stats.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='dataset_manifest.json') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download dataset_manifest.json</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">📊</span>
+                                <div>
+                                    <div class="ft-download-name">processing_report.json</div>
+                                    <div class="ft-download-desc">Detailed timing, throughput, and error diagnostics report.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='processing_report.json') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download processing_report.json</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">🏗️</span>
+                                <div>
+                                    <div class="ft-download-name">canonical_document.json</div>
+                                    <div class="ft-download-desc">Normalized structured JSON representation with provenance.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='canonical_document.json') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download canonical_document.json</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">📄</span>
+                                <div>
+                                    <div class="ft-download-name">canonical_document.md</div>
+                                    <div class="ft-download-desc">Clean, unified document markdown with page boundary tags.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='canonical_document.md') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download canonical_document.md</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">👤</span>
+                                <div>
+                                    <div class="ft-download-name">review.jsonl</div>
+                                    <div class="ft-download-desc">Human-in-the-loop review queue in JSON Lines format.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='review.jsonl') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download review.jsonl</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">📑</span>
+                                <div>
+                                    <div class="ft-download-name">review.csv</div>
+                                    <div class="ft-download-desc">Spreadsheet-compatible CSV for human review annotators.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='review.csv') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download review.csv</a>
+                        </div>
+                        <div class="ft-download-item">
+                            <div class="ft-download-meta">
+                                <span class="ft-download-icon">📋</span>
+                                <div>
+                                    <div class="ft-download-name">canonical_records.json</div>
+                                    <div class="ft-download-desc">Structured tabular records extracted and reconstructed from source.</div>
+                                </div>
+                            </div>
+                            <a href="{{ url_for('books.finetuning_download', book_id=book.id, artifact_name='canonical_records.json') }}" class="btn btn-secondary" style="font-size: 0.85rem; text-align: center;">📥 Download canonical_records.json</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div><!-- End mode-panel-finetuning -->
+</div>
+
+<script>
+    (function () {
+        const panel = document.querySelector('.processing-status');
+        if (!panel) return;
+
+        const bookId = panel.getAttribute('data-book-id');
+        const statusText = panel.querySelector('.status-text');
+        const statusProgress = panel.querySelector('.status-progress');
+        const progressBar = panel.querySelector('.progress-bar');
+
+        async function pollStatus() {
+            try {
+                const response = await fetch(`/books/${bookId}/status`);
+                if (!response.ok) return;
+                const data = await response.json();
+
+                statusText.textContent = (data.status || 'queued').replace(/_/g, ' ');
+                statusProgress.textContent = data.progress || 0;
+                progressBar.style.width = `${data.progress || 0}%`;
+
+                if (data.status === 'completed') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (e) {
+                // Ignore transient polling errors.
+            }
+            setTimeout(pollStatus, 2500);
+        }
+
+        setTimeout(pollStatus, 1500);
+    })();
+
+    // Simple tab switching for the view-book page.
+    const tabLinks = document.querySelectorAll('.tab-link');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    tabLinks.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-tab');
+
+            tabLinks.forEach((b) => b.classList.remove('active'));
+            tabPanels.forEach((panel) => panel.classList.remove('active'));
+
+            btn.classList.add('active');
+            const panel = document.getElementById(`tab-${target}`);
+            if (panel) {
+                panel.classList.add('active');
+            }
+        });
+    });
+
+    const mindmapData = {{ mindmap_data | tojson }};
+
+    function shortLabel(text, maxLen = 28) {
+        const value = (text || '').trim();
+        if (value.length <= maxLen) return value;
+        return `${value.slice(0, maxLen - 3)}...`;
+    }
+
+    function drawMindmapGraph(container, data) {
+        if (!container || !data || !(data.children || []).length) return;
+
+        const width = Math.max(container.clientWidth, 760);
+        const height = 520;
+        const cx = width / 2;
+        const cy = height / 2;
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        svg.setAttribute('class', 'mindmap-graph-canvas');
+
+        function line(x1, y1, x2, y2) {
+            const el = document.createElementNS(ns, 'line');
+            el.setAttribute('x1', x1);
+            el.setAttribute('y1', y1);
+            el.setAttribute('x2', x2);
+            el.setAttribute('y2', y2);
+            el.setAttribute('class', 'mindmap-edge');
+            svg.appendChild(el);
+        }
+
+        function node(x, y, label, level) {
+            const group = document.createElementNS(ns, 'g');
+            group.setAttribute('transform', `translate(${x}, ${y})`);
+
+            const w = level === 'root' ? 112 : (level === 'primary' ? 124 : 138);
+            const h = level === 'root' ? 34 : 30;
+
+            const rect = document.createElementNS(ns, 'rect');
+            rect.setAttribute('x', -w / 2);
+            rect.setAttribute('y', -h / 2);
+            rect.setAttribute('width', w);
+            rect.setAttribute('height', h);
+            rect.setAttribute('rx', level === 'root' ? 10 : 8);
+            rect.setAttribute('class', `mindmap-node-box mindmap-node-${level}`);
+            group.appendChild(rect);
+
+            const text = document.createElementNS(ns, 'text');
+            text.setAttribute('x', 0);
+            text.setAttribute('y', 4);
+            text.setAttribute('text-anchor', 'middle');
+            text.setAttribute('class', `mindmap-node-text mindmap-node-text-${level}`);
+            text.textContent = shortLabel(label, level === 'secondary' ? 30 : 24);
+            group.appendChild(text);
+
+            svg.appendChild(group);
+        }
+
+        const children = data.children || [];
+        const radiusPrimary = Math.min(width, height) * 0.27;
+        const secondaryRadius = 108;
+
+        node(cx, cy, data.root || 'Document Concepts', 'root');
+
+        children.forEach((child, idx) => {
+            const angle = (-Math.PI / 2) + (idx * ((Math.PI * 2) / children.length));
+            const px = cx + Math.cos(angle) * radiusPrimary;
+            const py = cy + Math.sin(angle) * radiusPrimary;
+
+            line(cx, cy, px, py);
+            node(px, py, child.name || 'Concept', 'primary');
+
+            const sub = (child.children || []).slice(0, 2);
+            sub.forEach((leaf, leafIdx) => {
+                const spread = sub.length === 1 ? 0 : (leafIdx === 0 ? -0.42 : 0.42);
+                const a2 = angle + spread;
+                const sx = px + Math.cos(a2) * secondaryRadius;
+                const sy = py + Math.sin(a2) * secondaryRadius;
+                line(px, py, sx, sy);
+                node(sx, sy, leaf.name || 'Detail', 'secondary');
+            });
+        });
+
+        container.innerHTML = '';
+        container.appendChild(svg);
+    }
+
+    function renderMindmaps() {
+        document.querySelectorAll('.mindmap-graph').forEach((el) => drawMindmapGraph(el, mindmapData));
+    }
+
+    window.addEventListener('load', renderMindmaps);
+    window.addEventListener('resize', () => window.requestAnimationFrame(renderMindmaps));
+
+    // Summary format / length controls.
+    const formatButtons = document.querySelectorAll('[data-format]');
+    const lengthButtons = document.querySelectorAll('[data-length]');
+    const lengthGroup = document.querySelector('.summary-length-group');
+    const summaryPanels = document.querySelectorAll('[data-summary-panel]');
+
+    function showSummaryPanel(key) {
+        summaryPanels.forEach((panel) => {
+            panel.style.display = panel.getAttribute('data-summary-panel') === key ? 'block' : 'none';
+        });
+    }
+
+    formatButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            formatButtons.forEach((btn) => btn.classList.remove('active'));
+            button.classList.add('active');
+
+            const format = button.getAttribute('data-format');
+            if (format === 'paragraph') {
+                if (lengthGroup) {
+                    lengthGroup.style.display = 'flex';
+                }
+                const activeLength = document.querySelector('[data-length].active');
+                showSummaryPanel(activeLength ? activeLength.getAttribute('data-length') : 'medium');
+            } else if (format === 'bullets') {
+                if (lengthGroup) {
+                    lengthGroup.style.display = 'none';
+                }
+                showSummaryPanel('bullets');
+            } else if (format === 'mindmap') {
+                if (lengthGroup) {
+                    lengthGroup.style.display = 'none';
+                }
+                showSummaryPanel('mindmap');
+            }
+        });
+    });
+
+    lengthButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            lengthButtons.forEach((btn) => btn.classList.remove('active'));
+            button.classList.add('active');
+
+            const paragraphActive = document.querySelector('[data-format="paragraph"].active');
+            if (paragraphActive) {
+                showSummaryPanel(button.getAttribute('data-length'));
+            }
+        });
+    });
+
+    showSummaryPanel('medium');
+
+    const copySummaryBtn = document.getElementById('copy-summary-btn');
+    if (copySummaryBtn) {
+        copySummaryBtn.addEventListener('click', async () => {
+            const activePanel = Array.from(summaryPanels).find((panel) => panel.style.display !== 'none');
+            const text = activePanel ? activePanel.innerText.trim() : '';
+            if (!text) {
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(text);
+                copySummaryBtn.textContent = 'Copied';
+                setTimeout(() => {
+                    copySummaryBtn.textContent = 'Copy';
+                }, 1200);
+            } catch (error) {
+                copySummaryBtn.textContent = 'Copy failed';
+                setTimeout(() => {
+                    copySummaryBtn.textContent = 'Copy';
+                }, 1200);
+            }
+        });
+    }
+
+    // Quiz interaction logic.
+    const quizRoot = document.getElementById('quiz-root');
+    const quizResult = document.getElementById('quiz-result');
+    if (quizRoot && quizResult) {
+        const questions = quizRoot.querySelectorAll('.quiz-question');
+        questions.forEach((q) => {
+            const options = q.querySelectorAll('.quiz-option');
+            options.forEach((opt) => {
+                opt.addEventListener('click', () => {
+                    options.forEach((o) => o.classList.remove('selected', 'correct', 'incorrect'));
+                    opt.classList.add('selected');
+                });
+            });
+        });
+
+        const finishBtn = document.getElementById('quiz-finish-btn');
+        const resultScoreEl = document.getElementById('quiz-result-score');
+        const resultMsgEl = document.getElementById('quiz-result-message');
+        const tryAgainBtn = document.getElementById('quiz-try-again');
+
+        if (finishBtn && resultScoreEl && resultMsgEl) {
+            finishBtn.addEventListener('click', () => {
+                let correctCount = 0;
+                let total = questions.length;
+
+                questions.forEach((q) => {
+                    const correctIndex = parseInt(q.getAttribute('data-correct-index'), 10);
+                    const opts = q.querySelectorAll('.quiz-option');
+                    opts.forEach((opt, idx) => {
+                        if (idx === correctIndex) {
+                            opt.classList.add('correct');
+                        }
+                        if (opt.classList.contains('selected') && idx !== correctIndex) {
+                            opt.classList.add('incorrect');
+                        }
+                    });
+
+                    const selected = q.querySelector('.quiz-option.selected');
+                    if (selected && Array.from(opts).indexOf(selected) === correctIndex) {
+                        correctCount += 1;
+                    }
+                });
+
+                const pct = total ? Math.round((correctCount / total) * 100) : 0;
+                resultScoreEl.textContent = `${correctCount} / ${total} correct`;
+
+                let msg = 'Nice work!';
+                if (pct === 100) {
+                    msg = 'Perfect score – you fully understand this content.';
+                } else if (pct >= 60) {
+                    msg = 'Good job. You have a solid understanding.';
+                } else {
+                    msg = 'Keep practicing – review the summary and try again.';
+                }
+                resultMsgEl.textContent = msg;
+
+                quizRoot.style.display = 'none';
+                quizResult.style.display = 'block';
+            });
+        }
+
+        if (tryAgainBtn) {
+            tryAgainBtn.addEventListener('click', () => {
+                // Reset option states
+                questions.forEach((q) => {
+                    const opts = q.querySelectorAll('.quiz-option');
+                    opts.forEach((opt) => opt.classList.remove('selected', 'correct', 'incorrect'));
+                });
+
+                quizResult.style.display = 'none';
+                quizRoot.style.display = 'block';
+            });
+        }
+    }
+
+    // ============================================================
+    // FINE-TUNING WORKSPACE JAVASCRIPT
+    // ============================================================
+    const currentBookId = {{ book.id }};
+    let ftPollingInterval = null;
+    let ftCurrentPage = { train: 1, validation: 1, test: 1, rejected: 1 };
+    let ftExtractedTables = [];
+
+    // Switch between Main Modes: 'rag' and 'finetuning'
+    function switchMainMode(mode) {
+        const btnRag = document.getElementById('btn-mode-rag');
+        const btnFt = document.getElementById('btn-mode-finetuning');
+        const panelRag = document.getElementById('mode-panel-rag');
+        const panelFt = document.getElementById('mode-panel-finetuning');
+
+        if (mode === 'rag') {
+            btnRag.classList.add('active');
+            btnFt.classList.remove('active');
+            panelRag.style.display = 'block';
+            panelFt.style.display = 'none';
+        } else {
+            btnFt.classList.add('active');
+            btnRag.classList.remove('active');
+            panelFt.style.display = 'block';
+            panelRag.style.display = 'none';
+
+            // Initial load of fine-tuning status and data
+            fetchFinetuningStatus(true);
+        }
+    }
+
+    // Switch between Fine-Tuning Sub-Tabs
+    function switchFtSubtab(tabName) {
+        document.querySelectorAll('.ft-subtab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-ft-tab') === tabName);
+        });
+        document.querySelectorAll('.ft-subtab-panel').forEach(panel => {
+            panel.classList.toggle('active', panel.id === `ft-subpanel-${tabName}`);
+        });
+
+        // Trigger lazy loading of specific sub-tab data
+        if (tabName === 'document') loadCanonicalDocument();
+        else if (tabName === 'tables') loadExtractedTables();
+        else if (tabName === 'train') loadExamples('train', ftCurrentPage.train);
+        else if (tabName === 'val') loadExamples('validation', ftCurrentPage.validation);
+        else if (tabName === 'test') loadExamples('test', ftCurrentPage.test);
+        else if (tabName === 'rejected') loadRejectedExamples(ftCurrentPage.rejected);
+        else if (tabName === 'review') loadReviewQueue();
+    }
+
+    // Fetch live Fine-Tuning Status from Backend
+    async function fetchFinetuningStatus(initialLoad = false) {
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/status`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            updateStatusUI(data);
+
+            if (data.status === 'completed' || data.ready) {
+                if (ftPollingInterval) {
+                    clearInterval(ftPollingInterval);
+                    ftPollingInterval = null;
+                }
+                document.getElementById('ft-empty-state').style.display = 'none';
+                document.getElementById('ft-stats-section').style.display = 'block';
+                document.getElementById('ft-artifacts-section').style.display = 'block';
+                fetchFinetuningStats();
+                if (initialLoad) {
+                    loadCanonicalDocument();
+                }
+            } else if (data.status === 'running') {
+                document.getElementById('ft-empty-state').style.display = 'none';
+                if (!ftPollingInterval) {
+                    ftPollingInterval = setInterval(() => fetchFinetuningStatus(false), 2000);
+                }
+            } else if (data.status === 'not_started') {
+                document.getElementById('ft-empty-state').style.display = 'flex';
+                document.getElementById('ft-stats-section').style.display = 'none';
+                document.getElementById('ft-artifacts-section').style.display = 'none';
+            }
+        } catch (err) {
+            console.error('Error fetching FT status:', err);
+        }
+    }
+
+    // Update Stepper & Badges UI
+    function updateStatusUI(data) {
+        const badge = document.getElementById('ft-overall-badge');
+        const statusText = document.getElementById('ft-status-text');
+        const currentStage = document.getElementById('ft-current-stage');
+        const pctEl = document.getElementById('ft-progress-pct');
+        const progressBar = document.getElementById('ft-progress-bar');
+        const startBtn = document.getElementById('btn-start-ft');
+
+        if (data.file_hash) {
+            document.getElementById('ft-doc-hash').textContent = data.file_hash.substring(0, 16) + '...';
+        }
+
+        const status = data.status || 'not_started';
+        const progress = data.progress || 0;
+        const stage = data.stage || 'Idle';
+
+        statusText.textContent = status.replace(/_/g, ' ').toUpperCase();
+        currentStage.textContent = stage;
+        pctEl.textContent = `${progress}%`;
+        progressBar.style.width = `${progress}%`;
+
+        badge.className = 'ft-badge ' + (
+            status === 'SUCCESS' || status === 'completed' || data.ready ? 'ft-badge-completed' :
+            status === 'SUCCESS_WITH_WARNING' ? 'ft-badge-info' :
+            status === 'running' ? 'ft-badge-running' :
+            status === 'EMPTY_EXTRACTION' || status === 'failed' ? 'ft-badge-failed' : 'ft-badge-neutral'
+        );
+
+        if (status === 'running') {
+            startBtn.disabled = true;
+            startBtn.textContent = '⏳ Processing Pipeline...';
+        } else {
+            startBtn.disabled = false;
+            startBtn.textContent = (status === 'completed' || status === 'SUCCESS' || status === 'SUCCESS_WITH_WARNING' || data.ready) ? '⚡ Re-run Fine-Tuning' : '⚡ Generate Fine-Tuning Dataset';
+        }
+
+        // Update 8 pipeline steps in stepper
+        updatePipelineSteps(stage, progress, status);
+    }
+
+    function updatePipelineSteps(stageName, progress, overallStatus) {
+        const steps = [
+            { id: 1, name: 'PDF Analysis' },
+            { id: 2, name: 'PaddleOCR' },
+            { id: 3, name: 'PP-StructureV3' },
+            { id: 4, name: 'Normalization' },
+            { id: 5, name: 'Dataset Generation' },
+            { id: 6, name: 'Validation' },
+            { id: 7, name: 'Deduplication' },
+            { id: 8, name: 'Train/Val/Test Split' }
+        ];
+
+        let activeIdx = 0;
+        if (overallStatus === 'completed' || overallStatus === 'SUCCESS' || overallStatus === 'SUCCESS_WITH_WARNING') activeIdx = 9;
+        else if (progress >= 95) activeIdx = 8;
+        else if (progress >= 85) activeIdx = 7;
+        else if (progress >= 75) activeIdx = 6;
+        else if (progress >= 60) activeIdx = 5;
+        else if (progress >= 50) activeIdx = 4;
+        else if (progress >= 30) activeIdx = 3;
+        else if (progress >= 15) activeIdx = 2;
+        else if (progress > 0) activeIdx = 1;
+
+        steps.forEach(s => {
+            const stepEl = document.getElementById(`step-${s.id}`);
+            const statusEl = document.getElementById(`step-status-${s.id}`);
+            if (!stepEl || !statusEl) return;
+
+            stepEl.classList.remove('completed', 'running', 'failed');
+            if ((overallStatus === 'failed' || overallStatus === 'EMPTY_EXTRACTION') && s.id === activeIdx) {
+                stepEl.classList.add('failed');
+                statusEl.textContent = overallStatus === 'EMPTY_EXTRACTION' ? 'Empty' : 'Failed';
+            } else if (s.id < activeIdx) {
+                stepEl.classList.add('completed');
+                statusEl.textContent = 'Completed ✓';
+            } else if (s.id === activeIdx && overallStatus === 'running') {
+                stepEl.classList.add('running');
+                statusEl.textContent = 'Running...';
+            } else {
+                statusEl.textContent = 'Queued';
+            }
+        });
+    }
+
+    // Trigger Fine-Tuning Pipeline
+    async function triggerFineTuning() {
+        const policy = document.getElementById('ft-select-policy').value;
+        const device = document.getElementById('ft-select-device').value;
+        const quality = document.getElementById('ft-select-quality').value;
+        const startBtn = document.getElementById('btn-start-ft');
+
+        startBtn.disabled = true;
+        startBtn.textContent = '⏳ Starting Pipeline...';
+
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/process`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ policy, device, quality })
+            });
+            const res = await resp.json();
+            if (resp.ok) {
+                document.getElementById('ft-empty-state').style.display = 'none';
+                fetchFinetuningStatus(false);
+            } else {
+                alert('Failed to start pipeline: ' + (res.error || 'Unknown error'));
+                startBtn.disabled = false;
+                startBtn.textContent = '⚡ Generate Fine-Tuning Dataset';
+            }
+        } catch (e) {
+            alert('Error connecting to backend: ' + e.message);
+            startBtn.disabled = false;
+            startBtn.textContent = '⚡ Generate Fine-Tuning Dataset';
+        }
+    }
+
+    // Fetch Statistics from Backend Artifacts
+    async function fetchFinetuningStats() {
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/stats`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            // Populate Extraction Health Banner
+            const banner = document.getElementById('ft-health-banner');
+            if (banner) {
+                banner.style.display = 'block';
+                const statusBadge = document.getElementById('ft-health-status-badge');
+                const reasonEl = document.getElementById('ft-health-reason');
+                const nativeBadge = document.getElementById('ft-health-native');
+                const ocrBadge = document.getElementById('ft-health-ocr');
+                const fallbackBadge = document.getElementById('ft-health-fallback');
+                const canonBadge = document.getElementById('ft-health-canon');
+
+                const status = data.status || 'SUCCESS';
+                statusBadge.textContent = status.replace(/_/g, ' ');
+                statusBadge.className = 'ft-badge ' + (
+                    status === 'SUCCESS' ? 'ft-badge-completed' :
+                    status === 'SUCCESS_WITH_WARNING' ? 'ft-badge-info' :
+                    status === 'EMPTY_EXTRACTION' ? 'ft-badge-failed' : 'ft-badge-neutral'
+                );
+
+                reasonEl.textContent = data.status_reason || (data.warnings && data.warnings.length ? data.warnings[0] : 'All pipeline stages executed cleanly.');
+
+                const diag = data.diagnostics || {};
+                const natEnabled = diag.native_text ? diag.native_text.enabled : true;
+                const natChars = diag.native_text ? diag.native_text.total_characters : 0;
+                nativeBadge.textContent = `Native Text: ${natEnabled ? 'YES' : 'NO'} (${natChars} chars)`;
+
+                const ocrUsed = diag.ocr ? diag.ocr.used : false;
+                ocrBadge.textContent = `OCR: ${ocrUsed ? 'YES' : 'NO'}`;
+
+                const struct = diag.structure || {};
+                const fallbackCount = struct.fallback_reconstructed_tables || 0;
+                fallbackBadge.textContent = `Fallback Recon: ${fallbackCount > 0 ? 'YES' : 'NO'}`;
+
+                canonBadge.textContent = `Canonical Records: ${data.canonical_records || 0}`;
+            }
+
+            document.getElementById('ft-stat-pages').textContent = (data.total_pages || 0).toLocaleString();
+            document.getElementById('ft-stat-tables').textContent = (data.tables_detected || 0).toLocaleString();
+            if (document.getElementById('ft-stat-records')) {
+                document.getElementById('ft-stat-records').textContent = (data.canonical_records || 0).toLocaleString();
+            }
+            document.getElementById('ft-stat-elements').textContent = (data.text_elements || 0).toLocaleString();
+            document.getElementById('ft-stat-train').textContent = (data.training_examples || 0).toLocaleString();
+            document.getElementById('ft-stat-val').textContent = (data.validation_examples || 0).toLocaleString();
+            document.getElementById('ft-stat-test').textContent = (data.test_examples || 0).toLocaleString();
+            document.getElementById('ft-stat-rejected').textContent = (data.rejected_examples || 0).toLocaleString();
+            document.getElementById('ft-stat-duplicates').textContent = (data.duplicate_examples || 0).toLocaleString();
+
+            document.getElementById('ft-train-count-badge').textContent = `${data.training_examples || 0} records`;
+            document.getElementById('ft-val-count-badge').textContent = `${data.validation_examples || 0} records`;
+            document.getElementById('ft-test-count-badge').textContent = `${data.test_examples || 0} records`;
+            document.getElementById('ft-rejected-count-badge').textContent = `${data.rejected_examples || 0} rejected`;
+        } catch (err) {
+            console.error('Error loading stats:', err);
+        }
+    }
+
+    // Load Canonical Document Markdown
+    async function loadCanonicalDocument() {
+        const mdEl = document.getElementById('ft-doc-markdown-content');
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/document`);
+            if (!resp.ok) {
+                mdEl.textContent = 'Canonical document not found or pipeline not yet run.';
+                return;
+            }
+            const data = await resp.json();
+            mdEl.textContent = data.markdown || 'No content in document.';
+        } catch (e) {
+            mdEl.textContent = 'Error loading document: ' + e.message;
+        }
+    }
+
+    function copyDocumentMarkdown() {
+        const text = document.getElementById('ft-doc-markdown-content').textContent;
+        const btn = document.getElementById('btn-copy-doc-md');
+        navigator.clipboard.writeText(text).then(() => {
+            btn.textContent = '✓ Copied!';
+            setTimeout(() => { btn.textContent = '📋 Copy Document'; }, 1500);
+        });
+    }
+
+    // Load Extracted Tables
+    async function loadExtractedTables() {
+        const container = document.getElementById('ft-tables-container');
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/tables`);
+            if (!resp.ok) {
+                container.innerHTML = '<div class="text-muted">No tables available.</div>';
+                return;
+            }
+            const data = await resp.json();
+            ftExtractedTables = data.tables || [];
+            document.getElementById('ft-tables-count').textContent = ftExtractedTables.length;
+            renderTables(ftExtractedTables);
+        } catch (e) {
+            container.innerHTML = '<div class="text-muted">Error loading tables: ' + e.message + '</div>';
+        }
+    }
+
+    function renderTables(tables) {
+        const container = document.getElementById('ft-tables-container');
+        if (!tables.length) {
+            container.innerHTML = '<div class="text-muted" style="padding: 1.5rem; text-align: center;">No tables detected in this document.</div>';
+            return;
+        }
+
+        container.innerHTML = tables.map(t => `
+            <div style="background: rgba(7, 18, 40, 0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-sm); padding: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <div>
+                        <strong style="color: #38bdf8; font-family: var(--font-mono);">${escapeHtml(t.table_id || 'Table')}</strong>
+                        <span style="color: var(--text-secondary); margin-left: 0.5rem; font-size: 0.85rem;">Page ${t.page_number || 'N/A'}</span>
+                    </div>
+                    <span class="ft-badge ft-badge-info">${(t.rows || []).length} rows × ${(t.headers || []).length} cols</span>
+                </div>
+                <div class="ft-table-wrapper" style="max-height: 320px; overflow-y: auto;">
+                    <table class="ft-data-table">
+                        <thead>
+                            <tr>${(t.headers || []).map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>
+                            ${(t.rows || []).map(row => `<tr>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top: 0.75rem;">
+                    <details>
+                        <summary style="font-size: 0.78rem; color: var(--text-tertiary); cursor: pointer;">Show Markdown Representation</summary>
+                        <pre style="margin-top: 0.5rem; font-family: var(--font-mono); font-size: 0.8rem; background: rgba(0,0,0,0.3); padding: 0.75rem; border-radius: 4px; overflow-x: auto;">${escapeHtml(t.markdown || '')}</pre>
+                    </details>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function filterTables() {
+        const query = (document.getElementById('ft-tables-search').value || '').toLowerCase();
+        const filtered = ftExtractedTables.filter(t => {
+            const str = (t.table_id + ' ' + (t.headers || []).join(' ') + ' ' + (t.markdown || '')).toLowerCase();
+            return str.includes(query);
+        });
+        renderTables(filtered);
+    }
+
+    // Load Paginated JSONL Examples (train, validation, test)
+    async function loadExamples(split, page = 1) {
+        const tbody = document.getElementById(`ft-tbody-${split === 'validation' ? 'val' : split}`);
+        if (!tbody) return;
+
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/examples?split=${split}&page=${page}&page_size=10`);
+            if (!resp.ok) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center;">No ${split} examples found.</td></tr>`;
+                return;
+            }
+            const data = await resp.json();
+            ftCurrentPage[split] = data.page;
+
+            const pageLabel = document.getElementById(`ft-${split === 'validation' ? 'val' : split}-page-label`);
+            if (pageLabel) {
+                pageLabel.textContent = `Page ${data.page} of ${Math.max(data.total_pages, 1)} (${data.total_count} total)`;
+            }
+
+            const prevBtn = document.getElementById(`btn-${split === 'validation' ? 'val' : split}-prev`);
+            const nextBtn = document.getElementById(`btn-${split === 'validation' ? 'val' : split}-next`);
+            if (prevBtn) prevBtn.disabled = data.page <= 1;
+            if (nextBtn) nextBtn.disabled = data.page >= data.total_pages;
+
+            if (!data.items || !data.items.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center;">No records in ${split} dataset.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.items.map(ex => {
+                const question = ex.messages?.find(m => m.role === 'user')?.content || ex.instruction || 'N/A';
+                const answer = ex.messages?.find(m => m.role === 'assistant')?.content || ex.output || 'N/A';
+                const pages = (ex.provenance?.page_numbers || []).join(', ') || 'N/A';
+                const cat = ex.category || 'QA';
+
+                return `
+                    <tr>
+                        <td style="font-family: var(--font-mono); font-size: 0.78rem; color: #38bdf8;">${escapeHtml(ex.id || '-')}</td>
+                        <td><span class="ft-badge ft-badge-info">${escapeHtml(cat)}</span></td>
+                        <td style="max-width: 260px; word-break: break-word;">${escapeHtml(question)}</td>
+                        <td style="max-width: 260px; word-break: break-word;">${escapeHtml(answer)}</td>
+                        <td style="font-family: var(--font-mono); font-size: 0.8rem;">p. ${escapeHtml(pages)}</td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center;">Error: ${e.message}</td></tr>`;
+        }
+    }
+
+    function navigateExamples(split, delta) {
+        const cur = ftCurrentPage[split] || 1;
+        loadExamples(split, Math.max(1, cur + delta));
+    }
+
+    // Load Paginated Rejected Examples
+    async function loadRejectedExamples(page = 1) {
+        const tbody = document.getElementById('ft-tbody-rejected');
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/rejected?page=${page}&page_size=10`);
+            if (!resp.ok) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align: center;">No rejected examples found.</td></tr>`;
+                return;
+            }
+            const data = await resp.json();
+            ftCurrentPage.rejected = data.page;
+
+            document.getElementById('ft-rejected-page-label').textContent = `Page ${data.page} of ${Math.max(data.total_pages, 1)} (${data.total_count} total)`;
+            document.getElementById('btn-rejected-prev').disabled = data.page <= 1;
+            document.getElementById('btn-rejected-next').disabled = data.page >= data.total_pages;
+
+            if (!data.items || !data.items.length) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align: center;">No rejected records. Perfect validation score!</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.items.map(r => `
+                <tr>
+                    <td style="max-width: 220px; word-break: break-word;">${escapeHtml(r.question || 'N/A')}</td>
+                    <td style="max-width: 220px; word-break: break-word;">${escapeHtml(r.proposed_answer || r.answer || 'N/A')}</td>
+                    <td style="font-family: var(--font-mono); font-size: 0.8rem;">p. ${escapeHtml(r.page_number || 'N/A')}</td>
+                    <td><span class="ft-badge ft-badge-failed" style="white-space: normal; text-align: left;">${escapeHtml(r.rejection_reason || 'Unknown')}</span></td>
+                </tr>
+            `).join('');
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center;">Error: ${e.message}</td></tr>`;
+        }
+    }
+
+    function navigateRejected(delta) {
+        const cur = ftCurrentPage.rejected || 1;
+        loadRejectedExamples(Math.max(1, cur + delta));
+    }
+
+    // Load Human Review Queue
+    async function loadReviewQueue() {
+        const tbody = document.getElementById('ft-tbody-review');
+        try {
+            const resp = await fetch(`/books/${currentBookId}/finetuning/review`);
+            if (!resp.ok) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center;">No review queue items available.</td></tr>`;
+                return;
+            }
+            const data = await resp.json();
+            const items = data.items || [];
+            document.getElementById('ft-review-count-badge').textContent = `${items.length} items`;
+
+            if (!items.length) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center;">Review queue is empty.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = items.map(item => {
+                const statusBadge = item.decision === 'accepted' ? 'ft-badge-completed' :
+                                    item.decision === 'rejected' ? 'ft-badge-failed' :
+                                    item.decision === 'edited' ? 'ft-badge-info' : 'ft-badge-neutral';
+                return `
+                    <tr id="review-row-${escapeHtml(item.example_id)}">
+                        <td style="font-family: var(--font-mono); font-size: 0.78rem; color: #38bdf8;">${escapeHtml(item.example_id)}</td>
+                        <td style="max-width: 220px; word-break: break-word;">${escapeHtml(item.question)}</td>
+                        <td style="max-width: 220px; word-break: break-word;" id="review-ans-${escapeHtml(item.example_id)}">${escapeHtml(item.answer)}</td>
+                        <td style="font-family: var(--font-mono); font-size: 0.8rem;">p. ${escapeHtml(item.page_number)}</td>
+                        <td><span class="ft-badge ${statusBadge}" id="review-status-${escapeHtml(item.example_id)}">${escapeHtml(item.decision || 'pending')}</span></td>
+                        <td>
+                            <div style="display: flex; gap: 0.35rem;">
+                                <button type="button" class="btn" onclick="submitReview('${escapeHtml(item.example_id)}', 'accept')" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">✓ Accept</button>
+                                <button type="button" class="btn btn-secondary" onclick="editReviewItem('${escapeHtml(item.example_id)}')" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">✏️ Edit</button>
+                                <button type="button" class="btn btn-danger" onclick="submitReview('${escapeHtml(item.example_id)}', 'reject')" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">✗ Reject</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center;">Error loading review: ${e.message}</td></tr>`;
+        }
+    }
+
+    // Persist Review Action to Backend
+    async function submitReview(exampleId, action, editedAnswer = null) {
+        try {
+            const body = { action };
+            if (editedAnswer !== null) {
+                body.edited_answer = editedAnswer;
+            }
+
+            const resp = await fetch(`/books/${currentBookId}/finetuning/review/${encodeURIComponent(exampleId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const res = await resp.json();
+            if (resp.ok) {
+                const statusEl = document.getElementById(`review-status-${exampleId}`);
+                if (statusEl) {
+                    statusEl.textContent = action === 'accept' ? 'accepted' : (action === 'reject' ? 'rejected' : 'edited');
+                    statusEl.className = 'ft-badge ' + (action === 'accept' ? 'ft-badge-completed' : (action === 'reject' ? 'ft-badge-failed' : 'ft-badge-info'));
+                }
+                if (editedAnswer) {
+                    const ansEl = document.getElementById(`review-ans-${exampleId}`);
+                    if (ansEl) ansEl.textContent = editedAnswer;
+                }
+            } else {
+                alert('Review update failed: ' + (res.error || 'Unknown'));
+            }
+        } catch (err) {
+            alert('Error updating review: ' + err.message);
+        }
+    }
+
+    function editReviewItem(exampleId) {
+        const ansEl = document.getElementById(`review-ans-${exampleId}`);
+        const curAns = ansEl ? ansEl.textContent : '';
+        const newAns = prompt('Edit Assistant Answer:', curAns);
+        if (newAns !== null && newAns.trim() !== '') {
+            submitReview(exampleId, 'edit', newAns.trim());
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+</script>
+{% endblock %}

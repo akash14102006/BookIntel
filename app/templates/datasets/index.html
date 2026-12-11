@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% block title %}Fine-Tuning Datasets{% endblock %}
+
+{% block content %}
+<section class="dataset-index-shell" style="padding-top: 5rem; padding-bottom: 4rem; position: relative;">
+    <!-- Top Header -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <span style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent-primary); font-weight: 700;">Fine-Tuning Engine</span>
+            <h1 style="font-size: 2.25rem; margin-top: 0.3rem;">Batch Fine-Tuning Datasets</h1>
+            <p style="color: var(--text-secondary); max-width: 600px; margin-top: 0.5rem;">
+                Transform collections of complex technical PDFs, geological reports, and mining publications into validated, leakage-safe JSONL datasets.
+            </p>
+        </div>
+        <a href="{{ url_for('datasets.create') }}" class="btn" style="padding: 0.85rem 1.6rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem;">
+            <span>+</span> Create Dataset from Multiple Documents
+        </a>
+    </div>
+
+    <!-- Empty State (Shown if no jobs initially or when last job is deleted) -->
+    <div id="emptyDatasetsCard" class="card" style="{% if jobs %}display: none;{% endif %} text-align: center; padding: 4rem 2rem; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+        <div style="font-size: 3rem; margin-bottom: 1rem;">📚</div>
+        <h3 style="margin-bottom: 0.5rem;">No Datasets Created Yet</h3>
+        <p style="color: var(--text-secondary); margin-bottom: 1.5rem;">Upload one or more PDFs to generate your first fine-tuning training dataset.</p>
+        <a href="{{ url_for('datasets.create') }}" class="btn">Create Your First Dataset</a>
+    </div>
+
+    <!-- Datasets List Container -->
+    <div id="datasetsContainer" style="{% if not jobs %}display: none;{% endif %} display: grid; gap: 1.25rem;">
+        {% for job in jobs %}
+        <div id="datasetCard_{{ job.id }}" 
+             class="card dataset-job-card" 
+             style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.5rem; transition: transform 0.2s, border-color 0.2s, max-height 0.4s ease, opacity 0.4s ease, margin 0.4s ease, padding 0.4s ease;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.4rem; flex-wrap: wrap;">
+                        <h3 style="font-size: 1.3rem; margin: 0;">
+                            <a href="{{ url_for('datasets.view_dataset', dataset_id=job.id) }}" style="color: var(--text-primary); text-decoration: none;">{{ job.name }}</a>
+                        </h3>
+                        {% if job.status == 'COMPLETED' %}
+                        <span style="background: rgba(20, 184, 166, 0.2); color: #2dd4bf; border: 1px solid #14b8a6; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 600;">COMPLETED</span>
+                        {% elif job.status == 'PARTIAL_SUCCESS' %}
+                        <span style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 600;">PARTIAL SUCCESS</span>
+                        {% elif job.status == 'PROCESSING' %}
+                        <span style="background: rgba(14, 165, 233, 0.2); color: #38bdf8; border: 1px solid #0ea5e9; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 600;">PROCESSING</span>
+                        {% elif job.status == 'FAILED' %}
+                        <span style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: 600;">FAILED</span>
+                        {% else %}
+                        <span style="background: rgba(255, 255, 255, 0.1); color: var(--text-secondary); padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); font-size: 0.75rem;">{{ job.status }}</span>
+                        {% endif %}
+                    </div>
+                    <p style="color: var(--text-tertiary); font-size: 0.85rem; font-family: var(--font-mono); margin: 0;">
+                        ID: {{ job.id }} &bull; Created {{ job.created_at.strftime('%Y-%m-%d %H:%M UTC') }}
+                    </p>
+                </div>
+
+                <!-- Card Action Buttons -->
+                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                    <a href="{{ url_for('datasets.view_dataset', dataset_id=job.id) }}" class="btn" style="padding: 0.6rem 1.25rem; font-size: 0.9rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        View Dashboard &rarr;
+                    </a>
+                    <button type="button" 
+                            class="btn-delete-dataset" 
+                            data-dataset-id="{{ job.id }}" 
+                            data-dataset-name="{{ job.name }}"
+                            title="Delete this dataset"
+                            style="background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 0.6rem 1.05rem; border-radius: var(--radius-pill, 9999px); font-size: 0.88rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; transition: all 0.2s ease;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                        </svg>
+                        <span>Delete</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Metrics Bar -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase;">Documents</span>
+                    <p style="font-size: 1.2rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem; margin-bottom: 0;">{{ job.completed_documents }} / {{ job.total_documents }}</p>
+                </div>
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase;">Pages</span>
+                    <p style="font-size: 1.2rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem; margin-bottom: 0;">{{ job.total_pages }}</p>
+                </div>
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase;">Canonical Records</span>
+                    <p style="font-size: 1.2rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem; margin-bottom: 0;">{{ job.total_records }}</p>
+                </div>
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase;">Accepted Q&amp;A</span>
+                    <p style="font-size: 1.2rem; font-weight: 700; color: #2dd4bf; margin-top: 0.2rem; margin-bottom: 0;">{{ job.accepted_qa_count }}</p>
+                </div>
+                <div>
+                    <span style="font-size: 0.75rem; color: var(--text-tertiary); text-transform: uppercase;">Train / Val / Test</span>
+                    <p style="font-size: 1.2rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem; margin-bottom: 0;">
+                        {{ job.train_count }} / {{ job.val_count }} / {{ job.test_count }}
+                    </p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- Custom Real-Time Delete Confirmation Modal -->
+<div id="deleteModalBackdrop" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 9999; align-items: center; justify-content: center; padding: 1rem; opacity: 0; transition: opacity 0.25s ease;">
+    <div id="deleteModalDialog" style="background: #0d1726; border: 1px solid rgba(239, 68, 68, 0.4); border-radius: var(--radius-md, 12px); max-width: 480px; width: 100%; padding: 2rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 25px rgba(239, 68, 68, 0.15); transform: scale(0.95); transition: transform 0.25s ease;">
+        <div style="display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1.25rem;">
+            <div style="width: 44px; height: 44px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35); display: flex; align-items: center; justify-content: center; color: #f87171; flex-shrink: 0;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    <line x1="10" y1="11" x2="10" y2="17"></line>
+                    <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
+            </div>
+            <div>
+                <h3 style="margin: 0; font-size: 1.25rem; color: #fff;">Delete Dataset</h3>
+                <span style="font-size: 0.8rem; color: #f87171; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Permanent Action</span>
+            </div>
+        </div>
+
+        <p style="color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5; margin-bottom: 1rem;">
+            Are you sure you want to permanently delete <strong id="modalDatasetName" style="color: #fff;"></strong>?
+        </p>
+        <p style="color: var(--text-tertiary); font-size: 0.82rem; line-height: 1.4; margin-bottom: 1.75rem; background: rgba(255, 255, 255, 0.03); padding: 0.75rem; border-radius: 6px; border-left: 3px solid #ef4444;">
+            This will remove all generated fine-tuning files (<code style="color: #38bdf8;">train.jsonl</code>, <code style="color: #38bdf8;">validation.jsonl</code>, <code style="color: #38bdf8;">test.jsonl</code>), quality gates reports, and source document records from storage.
+        </p>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+            <button type="button" id="cancelDeleteBtn" class="btn btn-secondary" style="padding: 0.65rem 1.25rem; font-size: 0.9rem;">
+                Cancel
+            </button>
+            <button type="button" id="confirmDeleteBtn" class="btn" style="background: #ef4444; color: #fff; border: 1px solid #dc2626; padding: 0.65rem 1.4rem; font-size: 0.9rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem;">
+                <span id="confirmBtnText">Yes, Delete Permanently</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Floating Real-Time Toast Notification -->
+<div id="realtimeToast" style="position: fixed; top: 1.5rem; right: 1.5rem; z-index: 10000; background: rgba(13, 23, 38, 0.95); border: 1px solid #10b981; color: #fff; padding: 0.9rem 1.4rem; border-radius: var(--radius-md, 10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(16, 185, 129, 0.2); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 0.75rem; transform: translateY(-30px); opacity: 0; pointer-events: none; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);">
+    <span style="display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(16, 185, 129, 0.2); color: #10b981; font-weight: bold; font-size: 0.85rem;">✓</span>
+    <span id="toastMessage" style="font-size: 0.9rem; font-weight: 500;">Dataset deleted successfully.</span>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    let currentTargetJobId = null;
+    let currentTargetCard = null;
+
+    const modalBackdrop = document.getElementById('deleteModalBackdrop');
+    const modalDialog = document.getElementById('deleteModalDialog');
+    const modalDatasetName = document.getElementById('modalDatasetName');
+    const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    const confirmBtnText = document.getElementById('confirmBtnText');
+    const toast = document.getElementById('realtimeToast');
+    const toastMessage = document.getElementById('toastMessage');
+
+    // Attach hover effects to delete buttons
+    document.querySelectorAll('.btn-delete-dataset').forEach(btn => {
+        btn.addEventListener('mouseenter', () => {
+            btn.style.background = 'rgba(239, 68, 68, 0.25)';
+            btn.style.borderColor = '#ef4444';
+            btn.style.color = '#ffffff';
+            btn.style.transform = 'translateY(-1px)';
+        });
+        btn.addEventListener('mouseleave', () => {
+            btn.style.background = 'rgba(239, 68, 68, 0.12)';
+            btn.style.borderColor = 'rgba(239, 68, 68, 0.35)';
+            btn.style.color = '#f87171';
+            btn.style.transform = 'translateY(0)';
+        });
+
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            currentTargetJobId = btn.getAttribute('data-dataset-id');
+            const datasetName = btn.getAttribute('data-dataset-name') || currentTargetJobId;
+            currentTargetCard = document.getElementById('datasetCard_' + currentTargetJobId);
+
+            modalDatasetName.textContent = datasetName;
+            openModal();
+        });
+    });
+
+    function openModal() {
+        modalBackdrop.style.display = 'flex';
+        // Force reflow
+        void modalBackdrop.offsetWidth;
+        modalBackdrop.style.opacity = '1';
+        modalDialog.style.transform = 'scale(1)';
+    }
+
+    function closeModal() {
+        modalBackdrop.style.opacity = '0';
+        modalDialog.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modalBackdrop.style.display = 'none';
+            confirmDeleteBtn.disabled = false;
+            confirmBtnText.textContent = 'Yes, Delete Permanently';
+            currentTargetJobId = null;
+            currentTargetCard = null;
+        }, 250);
+    }
+
+    cancelDeleteBtn.addEventListener('click', closeModal);
+    modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeModal();
+    });
+
+    confirmDeleteBtn.addEventListener('click', async () => {
+        if (!currentTargetJobId) return;
+
+        confirmDeleteBtn.disabled = true;
+        confirmBtnText.innerHTML = '<span style="display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 0.4rem;"></span> Deleting...';
+
+        const jobIdToDelete = currentTargetJobId;
+        const cardToAnimate = currentTargetCard;
+
+        try {
+            const resp = await fetch(`/datasets/${jobIdToDelete}/delete`, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            if (!resp.ok) {
+                const errData = await resp.json().catch(() => ({}));
+                throw new Error(errData.error || `Server returned error ${resp.status}`);
+            }
+
+            const data = await resp.json();
+
+            // 1. Close modal
+            closeModal();
+
+            // 2. Real-time smooth removal of the card from the UI
+            if (cardToAnimate) {
+                cardToAnimate.style.transition = 'all 0.45s cubic-bezier(0.4, 0, 0.2, 1)';
+                cardToAnimate.style.opacity = '0';
+                cardToAnimate.style.transform = 'scale(0.96) translateY(-14px)';
+                cardToAnimate.style.maxHeight = cardToAnimate.offsetHeight + 'px';
+
+                setTimeout(() => {
+                    cardToAnimate.style.maxHeight = '0';
+                    cardToAnimate.style.paddingTop = '0';
+                    cardToAnimate.style.paddingBottom = '0';
+                    cardToAnimate.style.marginTop = '0';
+                    cardToAnimate.style.marginBottom = '0';
+                    cardToAnimate.style.borderWidth = '0';
+                    cardToAnimate.style.overflow = 'hidden';
+                }, 50);
+
+                setTimeout(() => {
+                    cardToAnimate.remove();
+
+                    // Check if any dataset cards remain
+                    const remainingCards = document.querySelectorAll('.dataset-job-card');
+                    if (remainingCards.length === 0) {
+                        const container = document.getElementById('datasetsContainer');
+                        const emptyCard = document.getElementById('emptyDatasetsCard');
+                        if (container) container.style.display = 'none';
+                        if (emptyCard) {
+                            emptyCard.style.display = 'block';
+                            emptyCard.style.opacity = '0';
+                            emptyCard.style.transition = 'opacity 0.4s ease';
+                            setTimeout(() => { emptyCard.style.opacity = '1'; }, 20);
+                        }
+                    }
+                }, 500);
+            }
+
+            // 3. Show real-time success toast
+            showToast(data.message || 'Dataset deleted successfully.');
+
+        } catch (error) {
+            console.error('Delete error:', error);
+            confirmDeleteBtn.disabled = false;
+            confirmBtnText.textContent = 'Yes, Delete Permanently';
+            alert('Failed to delete dataset: ' + error.message);
+        }
+    });
+
+    function showToast(msg) {
+        toastMessage.textContent = msg;
+        toast.style.transform = 'translateY(0)';
+        toast.style.opacity = '1';
+        toast.style.pointerEvents = 'auto';
+
+        setTimeout(() => {
+            toast.style.transform = 'translateY(-30px)';
+            toast.style.opacity = '0';
+            toast.style.pointerEvents = 'none';
+        }, 3500);
+    }
+});
+</script>
+
+<style>
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+</style>
+{% endblock %}

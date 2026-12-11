@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+{% block title %}Create Fine-Tuning Dataset from Multiple Documents{% endblock %}
+
+{% block content %}
+<section class="batch-upload-shell" style="padding-top: 5rem; padding-bottom: 5rem; max-width: 960px; margin: 0 auto;">
+    <div style="text-align: center; margin-bottom: 2.5rem;">
+        <span style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent-primary); font-weight: 700;">Multi-Document Ingestion</span>
+        <h1 style="font-size: 2.75rem; margin-top: 0.4rem; margin-bottom: 0.8rem;">CREATE FINE-TUNING DATASET</h1>
+        <p style="color: var(--text-secondary); font-size: 1.1rem; max-width: 700px; margin: 0 auto;">
+            Upload one or multiple documents (PDF, Excel XLSX/XLS, or CSV). BookIntel extracts native text, spreadsheet sheets/rows, and OCR structures, aggregates them into a master pool, and produces leakage-safe JSONL datasets.
+        </p>
+    </div>
+
+    <!-- Upload Box Card -->
+    <div class="card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 2.5rem; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);">
+        <!-- Drag & Drop Zone -->
+        <div id="dropZone" style="border: 2px dashed rgba(20, 184, 166, 0.4); border-radius: var(--radius-md); padding: 3rem 2rem; text-align: center; background: rgba(255, 255, 255, 0.02); cursor: pointer; transition: all 0.25s ease;">
+            <div style="font-size: 3.5rem; margin-bottom: 1rem; color: var(--accent-primary);">📑</div>
+            <h3 style="font-size: 1.4rem; margin-bottom: 0.5rem;">Drag &amp; Drop PDFs, Excel (XLSX/XLS), or CSV Here</h3>
+            <p style="color: var(--text-tertiary); margin-bottom: 1.25rem;">or click to browse from your device</p>
+            <input type="file" id="multiFileInput" name="files" multiple accept=".pdf,.xlsx,.xls,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" style="display: none;">
+            <button type="button" class="btn" id="browseBtn" style="padding: 0.75rem 1.8rem; font-weight: 600;">
+                Browse Files
+            </button>
+            <div style="margin-top: 1.25rem; font-size: 0.82rem; color: var(--text-tertiary);">
+                Supported: PDF (Digital/Scanned/OCR) &bull; Excel (.xlsx, .xls) &bull; CSV Spreadsheets (.csv) &bull; Single-Document Limit: <strong style="color: var(--accent-primary);">{{ max_file_mb|default(500) }} MB</strong>
+            </div>
+        </div>
+
+        <!-- Selected Documents Queue -->
+        <div id="selectedDocsContainer" style="display: none; margin-top: 2rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h4 style="font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                    Selected Documents (<span id="selectedCount">0</span>)
+                </h4>
+                <button type="button" id="clearAllBtn" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171; padding: 0.35rem 0.85rem; border-radius: var(--radius-pill); font-size: 0.8rem; cursor: pointer;">
+                    Remove All
+                </button>
+            </div>
+
+            <div id="fileListGrid" style="display: grid; gap: 0.75rem; max-height: 380px; overflow-y: auto; padding-right: 0.5rem;">
+                <!-- Dynamically populated via JS -->
+            </div>
+        </div>
+
+        <!-- Dataset Generation Configuration (Accordion) -->
+        <div style="margin-top: 2rem; border-top: 1px solid var(--border-subtle); padding-top: 1.5rem;">
+            <details style="cursor: pointer;">
+                <summary style="font-size: 0.95rem; font-weight: 600; color: var(--accent-primary); user-select: none;">
+                    ⚙️ Advanced Dataset Configuration (Splits, Seed, Sampling, OCR)
+                </summary>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; margin-top: 1.25rem; padding: 1.25rem; background: rgba(0, 0, 0, 0.2); border-radius: var(--radius-sm);">
+                    <div>
+                        <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.3rem;">Dataset Name (Optional)</label>
+                        <input type="text" id="datasetNameInput" placeholder="e.g., Coal Mines Technical Dataset v1" style="width: 100%; padding: 0.55rem 0.8rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);">
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.3rem;">Train / Val / Test Ratios</label>
+                        <div style="display: flex; gap: 0.4rem;">
+                            <input type="number" id="trainRatio" value="80" min="50" max="95" style="width: 33%; padding: 0.55rem 0.4rem; text-align: center; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);" title="Train %">
+                            <input type="number" id="valRatio" value="10" min="2" max="25" style="width: 33%; padding: 0.55rem 0.4rem; text-align: center; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);" title="Validation %">
+                            <input type="number" id="testRatio" value="10" min="2" max="25" style="width: 33%; padding: 0.55rem 0.4rem; text-align: center; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);" title="Test %">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.3rem;">Random Seed (Reproducibility)</label>
+                        <input type="number" id="seedInput" value="42" style="width: 100%; padding: 0.55rem 0.8rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);">
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.3rem;">Max Examples Per Doc (Balance)</label>
+                        <input type="number" id="maxExamplesInput" placeholder="No limit (or e.g. 500)" style="width: 100%; padding: 0.55rem 0.8rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);">
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.3rem;">OCR Policy</label>
+                        <select id="ocrPolicySelect" style="width: 100%; padding: 0.55rem 0.8rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); color: var(--text-primary);">
+                            <option value="AUTO" selected>AUTO (OCR scanned pages only)</option>
+                            <option value="FORCE">FORCE (Run OCR on all pages)</option>
+                            <option value="DISABLE">DISABLE (Native text only)</option>
+                        </select>
+                    </div>
+                </div>
+            </details>
+        </div>
+
+        <!-- Action Bar -->
+        <div style="margin-top: 2.5rem; display: flex; justify-content: flex-end; gap: 1rem; align-items: center;">
+            <a href="{{ url_for('datasets.index') }}" class="btn btn-secondary" style="padding: 0.85rem 1.5rem;">Cancel</a>
+            <button type="button" id="startBatchBtn" class="btn" disabled style="padding: 0.85rem 2rem; font-weight: 700; font-size: 1.05rem; opacity: 0.5; cursor: not-allowed;">
+                Start Batch Processing &rarr;
+            </button>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('multiFileInput');
+        const browseBtn = document.getElementById('browseBtn');
+        const fileListGrid = document.getElementById('fileListGrid');
+        const selectedDocsContainer = document.getElementById('selectedDocsContainer');
+        const selectedCountSpan = document.getElementById('selectedCount');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const startBatchBtn = document.getElementById('startBatchBtn');
+
+        // Configured Single-Document Size Limit
+        const MAX_SINGLE_DOC_MB = parseInt("{{ max_file_mb|default(500) }}", 10) || 500;
+        const MAX_SINGLE_DOC_BYTES = MAX_SINGLE_DOC_MB * 1024 * 1024;
+
+        // Accumulated file list
+        let fileQueue = [];
+
+        browseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fileInput.click();
+        });
+
+        dropZone.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.style.borderColor = '#14b8a6';
+                dropZone.style.background = 'rgba(20, 184, 166, 0.08)';
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.style.borderColor = 'rgba(20, 184, 166, 0.4)';
+                dropZone.style.background = 'rgba(255, 255, 255, 0.02)';
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', function () {
+            handleFiles(this.files);
+            this.value = ''; // Reset so the same file can be picked again if desired
+        });
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function isSupportedFile(file) {
+            const name = file.name.toLowerCase();
+            return name.endsWith('.pdf') || name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.csv') ||
+                   file.type === 'application/pdf' ||
+                   file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+                   file.type === 'application/vnd.ms-excel' ||
+                   file.type === 'text/csv';
+        }
+
+        function getFileIcon(filename) {
+            const lower = filename.toLowerCase();
+            if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) return '📊';
+            if (lower.endsWith('.csv')) return '📑';
+            return '📄';
+        }
+
+        function handleFiles(files) {
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (isSupportedFile(file)) {
+                    // Avoid duplicate by filename and size
+                    if (!fileQueue.some(f => f.name === file.name && f.size === file.size)) {
+                        fileQueue.push(file);
+                    }
+                }
+            }
+            renderFileList();
+        }
+
+        function renderFileList() {
+            fileListGrid.innerHTML = '';
+            if (fileQueue.length === 0) {
+                selectedDocsContainer.style.display = 'none';
+                startBatchBtn.disabled = true;
+                startBatchBtn.style.opacity = '0.5';
+                startBatchBtn.style.cursor = 'not-allowed';
+                selectedCountSpan.textContent = '0';
+                return;
+            }
+
+            selectedDocsContainer.style.display = 'block';
+            startBatchBtn.disabled = false;
+            startBatchBtn.style.opacity = '1';
+            startBatchBtn.style.cursor = 'pointer';
+            selectedCountSpan.textContent = fileQueue.length;
+
+            fileQueue.forEach((file, index) => {
+                const row = document.createElement('div');
+                row.id = `doc_row_${index}`;
+                row.style.display = 'flex';
+                row.style.alignItems = 'center';
+                row.style.justifyContent = 'space-between';
+                row.style.padding = '0.85rem 1rem';
+                row.style.background = 'rgba(255, 255, 255, 0.04)';
+                row.style.border = '1px solid var(--border-subtle)';
+                row.style.borderRadius = 'var(--radius-sm)';
+
+                const isOverLimit = file.size > MAX_SINGLE_DOC_BYTES;
+                const statusText = isOverLimit ? 'EXCEEDS LIMIT' : 'QUEUED';
+                const statusColor = isOverLimit ? '#ef4444' : '#2dd4bf';
+
+                row.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 0.85rem; overflow: hidden; flex: 1;">
+                        <span style="font-size: 1.4rem;">${icon}</span>
+                        <div style="overflow: hidden; flex: 1;">
+                            <div style="font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); max-width: 480px;">
+                                ${file.name}
+                            </div>
+                            <div style="font-size: 0.78rem; color: var(--text-tertiary); font-family: var(--font-mono); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <span>Size: ${formatBytes(file.size)}</span>
+                                <span>&bull;</span>
+                                <span id="doc_status_${index}" class="doc-status-badge" style="color: ${statusColor}; font-weight: 700;">${statusText}</span>
+                            </div>
+                            <div id="doc_msg_${index}" style="font-size: 0.75rem; color: #f87171; display: ${isOverLimit ? 'block' : 'none'}; margin-top: 4px; word-break: break-word;">
+                                ${isOverLimit ? `❌ File exceeds single document limit of ${MAX_SINGLE_DOC_MB} MB.` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="remove-btn" data-idx="${index}" style="background: transparent; border: none; color: var(--text-tertiary); font-size: 1.25rem; cursor: pointer; padding: 0.3rem 0.6rem; border-radius: 4px; transition: color 0.15s; margin-left: 0.5rem;">
+                        &times;
+                    </button>
+                `;
+                fileListGrid.appendChild(row);
+            });
+
+            document.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const idx = parseInt(this.getAttribute('data-idx'));
+                    fileQueue.splice(idx, 1);
+                    renderFileList();
+                });
+            });
+        }
+
+        clearAllBtn.addEventListener('click', () => {
+            fileQueue = [];
+            renderFileList();
+        });
+
+        startBatchBtn.addEventListener('click', async () => {
+            if (fileQueue.length === 0) return;
+
+            const errBanner = document.getElementById('uploadErrorBanner');
+            if (errBanner) errBanner.style.display = 'none';
+
+            // Disable UI inputs during upload
+            startBatchBtn.disabled = true;
+            clearAllBtn.disabled = true;
+            document.querySelectorAll('.remove-btn').forEach(b => b.style.display = 'none');
+
+            const datasetName = document.getElementById('datasetNameInput').value.trim();
+            const trainPct = parseFloat(document.getElementById('trainRatio').value || 80) / 100;
+            const valPct = parseFloat(document.getElementById('valRatio').value || 10) / 100;
+            const testPct = parseFloat(document.getElementById('testRatio').value || 10) / 100;
+            const seed = parseInt(document.getElementById('seedInput').value || 42);
+            const maxEx = document.getElementById('maxExamplesInput').value.trim() || null;
+            const ocrPolicy = document.getElementById('ocrPolicySelect').value;
+
+            // Controlled Concurrency Upload Queue (2 files at once)
+            const CONCURRENCY = 2;
+            const uploadedDocs = [];
+            const failedDocs = [];
+            const pendingIndices = fileQueue.map((_, i) => i);
+            let inFlight = 0;
+
+            function uploadSingleFile(index) {
+                return new Promise((resolve) => {
+                    const file = fileQueue[index];
+                    const statusBadge = document.getElementById(`doc_status_${index}`);
+                    const msgDiv = document.getElementById(`doc_msg_${index}`);
+
+                    // Pre-flight client-side size validation
+                    if (file.size > MAX_SINGLE_DOC_BYTES) {
+                        const errMessage = `File '${file.name}' (${formatBytes(file.size)}) exceeds single document limit of ${MAX_SINGLE_DOC_MB} MB.`;
+                        if (statusBadge) {
+                            statusBadge.textContent = 'FAILED';
+                            statusBadge.style.color = '#ef4444';
+                        }
+                        if (msgDiv) {
+                            msgDiv.textContent = `❌ ${errMessage}`;
+                            msgDiv.style.display = 'block';
+                        }
+                        failedDocs.push({ index: index, file: file, error: errMessage });
+                        resolve({ success: false, index: index, error: errMessage });
+                        return;
+                    }
+
+                    if (statusBadge) {
+                        statusBadge.textContent = 'UPLOADING (0%)';
+                        statusBadge.style.color = '#38bdf8';
+                    }
+                    if (msgDiv) msgDiv.style.display = 'none';
+
+                    const fd = new FormData();
+                    fd.append('file', file);
+
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', "{{ url_for('datasets.upload_single_document') }}", true);
+                    xhr.setRequestHeader('Accept', 'application/json');
+
+                    xhr.upload.onprogress = function (e) {
+                        if (e.lengthComputable && statusBadge) {
+                            const pct = Math.round((e.loaded / e.total) * 100);
+                            statusBadge.textContent = `UPLOADING (${pct}%)`;
+                        }
+                    };
+
+                    xhr.onload = function () {
+                        const status = xhr.status;
+                        const contentType = xhr.getResponseHeader('content-type') || '';
+                        let data = null;
+
+                        if (contentType.includes('application/json')) {
+                            try {
+                                data = JSON.parse(xhr.responseText);
+                            } catch (err) {
+                                data = null;
+                            }
+                        }
+
+                        if (status >= 200 && status < 300 && data && (data.success || data.ok)) {
+                            if (statusBadge) {
+                                statusBadge.textContent = 'UPLOADED';
+                                statusBadge.style.color = '#2dd4bf';
+                            }
+                            uploadedDocs.push(data);
+                            resolve({ success: true, index: index, data: data });
+                        } else {
+                            let errMessage = '';
+                            if (status === 413) {
+                                errMessage = data?.error?.message || `File exceeds the configured upload request limit (HTTP 413).`;
+                            } else if (status === 400) {
+                                errMessage = data?.error?.message || `Invalid document format or missing header (HTTP 400).`;
+                            } else if (status >= 500) {
+                                errMessage = data?.error?.message || `Server error during upload (HTTP ${status}).`;
+                            } else {
+                                errMessage = data?.error?.message || `Upload rejected with status HTTP ${status}.`;
+                            }
+
+                            if (statusBadge) {
+                                statusBadge.textContent = 'FAILED';
+                                statusBadge.style.color = '#ef4444';
+                            }
+                            if (msgDiv) {
+                                msgDiv.textContent = `❌ ${errMessage}`;
+                                msgDiv.style.display = 'block';
+                            }
+                            failedDocs.push({ index: index, file: file, error: errMessage });
+                            resolve({ success: false, index: index, error: errMessage });
+                        }
+                    };
+
+                    xhr.onerror = function () {
+                        const errMessage = 'Network connection error during file upload.';
+                        if (statusBadge) {
+                            statusBadge.textContent = 'FAILED';
+                            statusBadge.style.color = '#ef4444';
+                        }
+                        if (msgDiv) {
+                            msgDiv.textContent = `❌ ${errMessage}`;
+                            msgDiv.style.display = 'block';
+                        }
+                        failedDocs.push({ index: index, file: file, error: errMessage });
+                        resolve({ success: false, index: index, error: errMessage });
+                    };
+
+                    xhr.ontimeout = function () {
+                        const errMessage = 'Server timeout while uploading this PDF.';
+                        if (statusBadge) {
+                            statusBadge.textContent = 'FAILED';
+                            statusBadge.style.color = '#ef4444';
+                        }
+                        if (msgDiv) {
+                            msgDiv.textContent = `❌ ${errMessage}`;
+                            msgDiv.style.display = 'block';
+                        }
+                        failedDocs.push({ index: index, file: file, error: errMessage });
+                        resolve({ success: false, index: index, error: errMessage });
+                    };
+
+                    xhr.send(fd);
+                });
+            }
+
+            // Run queue with controlled concurrency
+            startBatchBtn.innerHTML = `Uploading Files (0/${fileQueue.length})...`;
+
+            while (pendingIndices.length > 0 || inFlight > 0) {
+                while (inFlight < CONCURRENCY && pendingIndices.length > 0) {
+                    const nextIdx = pendingIndices.shift();
+                    inFlight++;
+                    uploadSingleFile(nextIdx).then(() => {
+                        inFlight--;
+                        const doneCount = uploadedDocs.length + failedDocs.length;
+                        startBatchBtn.innerHTML = `Uploading Files (${doneCount}/${fileQueue.length})...`;
+                    });
+                }
+                await new Promise(r => setTimeout(r, 60));
+            }
+
+            // All uploads completed
+            if (uploadedDocs.length === 0) {
+                showError(`All ${fileQueue.length} document upload(s) failed. Please review the errors shown above.`);
+                startBatchBtn.disabled = false;
+                startBatchBtn.innerHTML = 'Retry Uploads &rarr;';
+                clearAllBtn.disabled = false;
+                document.querySelectorAll('.remove-btn').forEach(b => b.style.display = 'block');
+                return;
+            }
+
+            // Now create the DatasetJob with the successful documents
+            startBatchBtn.innerHTML = `Queuing Dataset (${uploadedDocs.length} valid documents)...`;
+            document.querySelectorAll('.doc-status-badge').forEach(b => {
+                if (b.textContent === 'UPLOADED') {
+                    b.textContent = 'QUEUED';
+                    b.style.color = '#2dd4bf';
+                }
+            });
+
+            try {
+                const payload = {
+                    name: datasetName,
+                    documents: uploadedDocs,
+                    train_ratio: trainPct,
+                    val_ratio: valPct,
+                    test_ratio: testPct,
+                    seed: seed,
+                    max_examples_per_document: maxEx,
+                    ocr_policy: ocrPolicy,
+                    auto_start: true
+                };
+
+                const resp = await fetch("{{ url_for('datasets.create_dataset_job_from_documents') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const contentType = resp.headers.get('content-type') || '';
+                let d = null;
+                if (contentType.includes('application/json')) {
+                    d = await resp.json();
+                }
+
+                if (resp.ok && d && (d.success || d.ok)) {
+                    startBatchBtn.innerHTML = 'Queued! Redirecting...';
+                    window.location.href = d.redirect_url;
+                } else {
+                    const err = d?.error?.message || `Failed to create dataset job (HTTP ${resp.status}).`;
+                    showError(err);
+                    startBatchBtn.disabled = false;
+                    startBatchBtn.innerHTML = 'Retry Processing &rarr;';
+                }
+            } catch (createErr) {
+                showError('Error initializing dataset job: ' + createErr.message);
+                startBatchBtn.disabled = false;
+                startBatchBtn.innerHTML = 'Retry Processing &rarr;';
+            }
+
+            function showError(msg) {
+                let banner = document.getElementById('uploadErrorBanner');
+                if (!banner) {
+                    banner = document.createElement('div');
+                    banner.id = 'uploadErrorBanner';
+                    banner.style.background = 'rgba(239, 68, 68, 0.15)';
+                    banner.style.border = '1px solid #ef4444';
+                    banner.style.borderRadius = 'var(--radius-sm)';
+                    banner.style.padding = '0.9rem 1.25rem';
+                    banner.style.marginBottom = '1rem';
+                    banner.style.color = '#fca5a5';
+                    banner.style.fontSize = '0.9rem';
+                    banner.style.display = 'flex';
+                    banner.style.alignItems = 'center';
+                    banner.style.gap = '0.75rem';
+                    startBatchBtn.parentNode.insertBefore(banner, startBatchBtn);
+                }
+                banner.innerHTML = `<span>⚠️</span> <span>${msg}</span>`;
+                banner.style.display = 'flex';
+            }
+        });
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}My Library{% endblock %}
+{% block content %}
+<div class="dashboard-header">
+    <h1>My Library</h1>
+</div>
+
+<form action="{{ url_for('books.search') }}" method="GET" style="margin-bottom: 2rem; max-width: 480px;">
+    <div class="search-bar">
+        <input type="text" name="q" placeholder="Search books...">
+        <button type="submit" class="btn btn-secondary">Search</button>
+    </div>
+</form>
+
+{% if books %}
+<div class="table-shell card">
+    <table class="library-table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Author</th>
+                <th>Upload Date</th>
+                <th style="text-align:right;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for book in books %}
+            <tr>
+                <td>{{ book.title }}</td>
+                <td>
+                    {% if book.author %}
+                    <span class="author-pill">{{ book.author }}</span>
+                    {% else %}
+                    <span class="author-pill author-pill-muted">n/a</span>
+                    {% endif %}
+                </td>
+                <td>{{ book.upload_date.strftime('%d %b %Y') }}</td>
+                <td style="text-align:right;">
+                    <a href="{{ url_for('books.view_book', book_id=book.id) }}" class="btn btn-small">View Summary</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="card empty-state">
+    <p style="font-size: 1.1rem; margin-bottom: 1.2rem;">No books in your library yet.</p>
+    <a href="{{ url_for('books.upload') }}" class="btn">Upload your first book</a>
+</div>
+{% endif %}
+{% endblock %}

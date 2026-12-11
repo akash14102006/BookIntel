@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Upload Book{% endblock %}
+{% block content %}
+<section class="upload-shell card">
+    <div class="upload-intro">
+        <p class="hero-kicker">AI Document Pipeline</p>
+        <h2>Upload and Transform Your Document</h2>
+        <p class="upload-subtitle">Move from raw text to clear summaries and concept maps in one flow. Built for desktop workflows, not compact mobile cards.</p>
+
+        <div class="upload-steps">
+            <span>1. Upload PDF or TXT</span>
+            <span>2. Extract and process text</span>
+            <span>3. Generate summaries</span>
+            <span>4. Build concept mindmap</span>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="upload-form">
+        {{ form.hidden_tag() }}
+        <div class="upload-form-grid">
+            <div class="form-group">
+                {{ form.title.label }}
+                {{ form.title(id="titleInput", placeholder="Leave empty to auto-generate") }}
+                {% for error in form.title.errors %}
+                <span class="error-msg">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                {{ form.author.label }}
+                {{ form.author() }}
+                {% for error in form.author.errors %}
+                <span class="error-msg">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-group upload-span-2">
+                {{ form.file.label }}
+                {{ form.file(id="fileInput", style="height: auto; padding: 0.5rem;") }}
+                {% for error in form.file.errors %}
+                <span class="error-msg">{{ error }}</span>
+                {% endfor %}
+                <small class="form-text">Supported formats: TXT, PDF</small>
+            </div>
+
+            <div class="form-group upload-span-2">
+                {{ form.abstract_text.label }}
+                {{ form.abstract_text(id="abstractInput", rows="7", placeholder="Paste abstract or source text here...") }}
+                {% for error in form.abstract_text.errors %}
+                <span class="error-msg">{{ error }}</span>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{ form.summary_types.label.text }}</label>
+            <div class="summary-type-grid">
+                {% for option in form.summary_types %}
+                <label class="summary-type-card">
+                    {{ option() }}
+                    <span class="summary-type-title">{{ option.label.text }}</span>
+                    {% if option._value() == 'short' %}
+                    <small>Quick overview of the document.</small>
+                    {% elif option._value() == 'detailed' %}
+                    <small>In-depth understanding with more context.</small>
+                    {% elif option._value() == 'bullets' %}
+                    <small>Readable action points and highlights.</small>
+                    {% else %}
+                    <small>Concept map extracted from key topics.</small>
+                    {% endif %}
+                </label>
+                {% endfor %}
+            </div>
+            {% for error in form.summary_types.errors %}
+            <span class="error-msg">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="upload-actions">
+            {{ form.submit(class="btn") }}
+            <a href="{{ url_for('books.dashboard') }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+</section>
+
+<script>
+    (function () {
+        const titleInput = document.getElementById('titleInput');
+        const fileInput = document.getElementById('fileInput');
+        const abstractInput = document.getElementById('abstractInput');
+
+        if (!titleInput) return;
+
+        function normalizeTitle(value) {
+            return (value || '')
+                .replace(/[_-]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function setTitleIfEmpty(value) {
+            if (!titleInput.value.trim()) {
+                titleInput.value = normalizeTitle(value).slice(0, 80);
+            }
+        }
+
+        if (fileInput) {
+            fileInput.addEventListener('change', function () {
+                const file = this.files && this.files[0];
+                if (!file) return;
+                const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
+                setTitleIfEmpty(nameWithoutExt);
+            });
+        }
+
+        if (abstractInput) {
+            abstractInput.addEventListener('blur', function () {
+                const firstLine = (this.value || '').split(/\r?\n/).find(Boolean) || '';
+                setTitleIfEmpty(firstLine);
+            });
+        }
+    })();
+</script>
+{% endblock %}

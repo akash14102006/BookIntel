@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="dashboard-header">
+    <div>
+        <h1>Overview</h1>
+        <p class="book-meta">Welcome back, {{ current_user.username }}!</p>
+    </div>
+    <a href="{{ url_for('books.upload') }}" class="btn">+ New Summary</a>
+  </div>
+
+<div class="stats-grid">
+    <div class="stat-card card">
+        <h3>My Library</h3>
+        <p class="stat-value">{{ stats.books }}</p>
+        <p class="stat-caption">Books</p>
+        <a href="{{ url_for('books.my_books') }}" class="btn btn-secondary btn-inline">Manage Books</a>
+    </div>
+    <div class="stat-card card">
+        <h3>Total Words</h3>
+        <p class="stat-value">{{ stats.words }}</p>
+        <p class="stat-caption">Processed across all sessions</p>
+    </div>
+    <div class="stat-card card">
+        <h3>Quick Actions</h3>
+        <p class="stat-caption">Upload and summarize a new document.</p>
+        <a href="{{ url_for('books.upload') }}" class="btn btn-secondary btn-inline">Quick Upload</a>
+    </div>
+</div>
+
+<form action="{{ url_for('books.search') }}" method="GET" style="margin: 3rem 0 2rem;">
+    <div class="search-bar">
+        <input type="text" name="q" placeholder="Search by title or author...">
+        <button type="submit" class="btn btn-secondary">Search</button>
+    </div>
+</form>
+
+{% if books %}
+<div class="dashboard-grid">
+    {% for book in books %}
+    <div class="card book-card" style="position: relative;">
+        <a href="{{ url_for('books.view_book', book_id=book.id) }}"
+            style="text-decoration: none; color: inherit; display: block; height: 100%; padding-bottom: 2rem;">
+            <span class="book-title">{{ book.title }}</span>
+            <div class="book-meta">by {{ book.author }}</div>
+            <div style="margin-top: 1rem;">
+                <div class="book-meta" style="margin-bottom: 0.5rem;">Uploaded: {{ book.upload_date.strftime('%Y-%m-%d')
+                    }}</div>
+                {% if book.summaries %}
+                <span class="status-badge status-processed">Summarized</span>
+                {% else %}
+                <span class="status-badge">Pending</span>
+                {% endif %}
+            </div>
+        </a>
+        <form action="{{ url_for('books.delete_book', book_id=book.id) }}" method="POST"
+            style="position: absolute; bottom: 1.5rem; right: 1.5rem;"
+            onsubmit="return confirm('Are you sure you want to delete this book?');">
+            <button type="submit" class="btn-icon"
+                style="background: none; border: none; font-size: 1.2rem; cursor: pointer; opacity: 0.7; transition: opacity 0.2s; color: #ef4444;"
+                title="Delete Book">
+                🗑️
+            </button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card empty-state">
+    <p style="font-size: 1.2rem; margin-bottom: 1.5rem;">No books found yet.</p>
+    <a href="{{ url_for('books.upload') }}" class="btn">Upload your first book!</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="card" style="margin-top: 2rem;">
+    <div class="dashboard-header">
+        <h1>Admin Dashboard</h1>
+        <a href="{{ url_for('books.dashboard') }}" class="btn btn-secondary">Back to User App</a>
+    </div>
+
+    <div class="stats-grid" style="margin: 1.5rem 0;">
+        <div class="stat-card card">
+            <h3>Total Users</h3>
+            <p class="stat-value" id="admin-total-users">{{ stats.users }}</p>
+        </div>
+        <div class="stat-card card">
+            <h3>Total Books</h3>
+            <p class="stat-value" id="admin-total-books">{{ stats.books }}</p>
+        </div>
+        <div class="stat-card card">
+            <h3>Total Summaries</h3>
+            <p class="stat-value" id="admin-total-summaries">{{ stats.summaries }}</p>
+        </div>
+    </div>
+
+    <h3 style="margin-bottom: 0.8rem;">All Registered Users</h3>
+    <div class="card" style="padding: 0.8rem; margin-bottom: 2rem;">
+        <table style="width:100%; border-collapse: collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left; padding:0.6rem;">ID</th>
+                    <th style="text-align:left; padding:0.6rem;">Username</th>
+                    <th style="text-align:left; padding:0.6rem;">Email</th>
+                    <th style="text-align:left; padding:0.6rem;">Role</th>
+                    <th style="text-align:left; padding:0.6rem;">Books Upload</th>
+                    <th style="text-align:left; padding:0.6rem;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="admin-users-table-body">
+                {% for user in users %}
+                <tr>
+                    <td style="padding:0.6rem;">{{ user.id }}</td>
+                    <td style="padding:0.6rem;">{{ user.username }}</td>
+                    <td style="padding:0.6rem;">{{ user.email }}</td>
+                    <td style="padding:0.6rem;">
+                        <span class="role-pill role-{{ user.role }}">{{ user.role }}</span>
+                    </td>
+                    <td style="padding:0.6rem;">{{ user.uploaded_books }}</td>
+                    <td style="padding:0.6rem;">
+                        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                        <form method="POST" action="{{ url_for('admin.set_role', user_id=user.id) }}" style="display:flex; gap:0.5rem; align-items:center;">
+                            <select name="role" style="max-width: 150px;">
+                                <option value="user" {% if user.role == 'user' %}selected{% endif %}>user</option>
+                                <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>admin</option>
+                            </select>
+                            <button type="submit" class="btn btn-secondary">Save</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('admin.delete_user', user_id=user.id) }}" onsubmit="return confirm('Delete this user and all uploaded books?');">
+                            <button type="submit" class="btn btn-danger">Delete</button>
+                        </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-bottom: 0.8rem;">All Books</h3>
+    <div class="card" style="padding: 0.8rem;">
+        <table style="width:100%; border-collapse: collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:left; padding:0.6rem;">ID</th>
+                    <th style="text-align:left; padding:0.6rem;">Title</th>
+                    <th style="text-align:left; padding:0.6rem;">Author</th>
+                    <th style="text-align:left; padding:0.6rem;">Owner</th>
+                    <th style="text-align:left; padding:0.6rem;">Date</th>
+                    <th style="text-align:left; padding:0.6rem;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="admin-books-table-body">
+                {% for book in books %}
+                <tr>
+                    <td style="padding:0.6rem;">{{ book.id }}</td>
+                    <td style="padding:0.6rem;">{{ book.title }}</td>
+                    <td style="padding:0.6rem;">{{ book.author }}</td>
+                    <td style="padding:0.6rem;">{{ book.owner }}</td>
+                    <td style="padding:0.6rem;">{{ book.date }}</td>
+                    <td style="padding:0.6rem;">
+                        <form method="POST" action="{{ url_for('admin.delete_book', book_id=book.id) }}" onsubmit="return confirm('Delete this book and all generated summaries?');">
+                            <button type="submit" class="btn btn-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const usersCount = document.getElementById('admin-total-users');
+        const booksCount = document.getElementById('admin-total-books');
+        const summariesCount = document.getElementById('admin-total-summaries');
+        const usersTable = document.getElementById('admin-users-table-body');
+        const booksTable = document.getElementById('admin-books-table-body');
+
+        if (!usersCount || !booksCount || !summariesCount || !usersTable || !booksTable) {
+            return;
+        }
+
+        function roleBadge(role) {
+            return `<span class="role-pill role-${role}">${role}</span>`;
+        }
+
+        function renderUsers(users) {
+            usersTable.innerHTML = users.map((user) => `
+                <tr>
+                    <td style="padding:0.6rem;">${user.id}</td>
+                    <td style="padding:0.6rem;">${user.username}</td>
+                    <td style="padding:0.6rem;">${user.email}</td>
+                    <td style="padding:0.6rem;">${roleBadge(user.role)}</td>
+                    <td style="padding:0.6rem;">${user.uploaded_books}</td>
+                    <td style="padding:0.6rem;">
+                        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                            <form method="POST" action="/admin/set-role/${user.id}" style="display:flex; gap:0.5rem; align-items:center;">
+                                <select name="role" style="max-width: 150px;">
+                                    <option value="user" ${user.role === 'user' ? 'selected' : ''}>user</option>
+                                    <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>admin</option>
+                                </select>
+                                <button type="submit" class="btn btn-secondary">Save</button>
+                            </form>
+                            <form method="POST" action="/admin/delete-user/${user.id}" onsubmit="return confirm('Delete this user and all uploaded books?');">
+                                <button type="submit" class="btn btn-danger">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderBooks(books) {
+            booksTable.innerHTML = books.map((book) => `
+                <tr>
+                    <td style="padding:0.6rem;">${book.id}</td>
+                    <td style="padding:0.6rem;">${book.title}</td>
+                    <td style="padding:0.6rem;">${book.author}</td>
+                    <td style="padding:0.6rem;">${book.owner}</td>
+                    <td style="padding:0.6rem;">${book.date}</td>
+                    <td style="padding:0.6rem;">
+                        <form method="POST" action="/admin/delete-book/${book.id}" onsubmit="return confirm('Delete this book and all generated summaries?');">
+                            <button type="submit" class="btn btn-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function refreshAdminDashboard() {
+            try {
+                const response = await fetch("{{ url_for('admin.dashboard_data') }}", { cache: 'no-store' });
+                if (!response.ok) return;
+                const data = await response.json();
+
+                usersCount.textContent = data.stats.users || 0;
+                booksCount.textContent = data.stats.books || 0;
+                summariesCount.textContent = data.stats.summaries || 0;
+                renderUsers(data.users || []);
+                renderBooks(data.books || []);
+            } catch (error) {
+                // Ignore transient refresh errors.
+            }
+        }
+
+        setInterval(refreshAdminDashboard, 5000);
+    })();
+</script>
+{% endblock %}
